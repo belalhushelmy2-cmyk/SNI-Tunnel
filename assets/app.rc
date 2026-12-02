@@ -18,9 +18,9 @@ BEGIN
   BLOCK "040904b0"
   BEGIN
    VALUE "FileDescription", "SNI Tunnel V2\0"
-   VALUE "FileVersion", "2.2.1.0\0"
+   VALUE "FileVersion", "2.2.2.0\0"
    VALUE "ProductName", "SNI Tunnel\0"
-   VALUE "ProductVersion", "2.2.1\0"
+   VALUE "ProductVersion", "2.2.2\0"
   END
  END
  BLOCK "VarFileInfo"

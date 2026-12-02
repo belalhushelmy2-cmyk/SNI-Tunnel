@@ -1,3 +1,9 @@
+## 2.2.2 — Linux TUN certificate pins
+
+Linux TUN mode no longer aborts with “NetMod 1.6.1 cannot preserve an explicit
+certificate pin” when a repaired link carries a certificate pin. See
+[release notes](RELEASE_NOTES.md).
+
 ## 2.2.1 — TUN mode DNS repair
 
 TUN mode now resolves a blocked server name through DNS-over-HTTPS before

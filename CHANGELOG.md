@@ -1,3 +1,14 @@
+# 2.2.2 — Linux TUN certificate pins
+
+- Build the Linux TUN document with the modern outbound builder when a profile
+  carries a certificate pin. The privileged helper used the legacy VMess-only
+  compatibility document, which refuses pins, so a repaired link aborted with
+  "Linux TUN: NetMod 1.6.1 cannot preserve an explicit certificate pin". The
+  1.6.1 core now receives `allowInsecure` (with a warning) and Xray 26
+  receives `pinnedPeerCertSha256`.
+- Keep the private SOCKS inbound UDP-capable in every TUN document; the helper
+  proves a SOCKS5 UDP association before it installs any route.
+
 # 2.2.1 — TUN mode DNS repair
 
 - Run the link-repair pass **before** TUN setup in the connection engine. The

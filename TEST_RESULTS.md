@@ -1,3 +1,27 @@
+# 2.2.2 — Linux TUN certificate pins — 2026-12-03
+
+- Reproduced the reported GUI failure: the selected profile's SNI (`ea.com`)
+  is not covered by the server certificate, so the repair pass pinned the
+  presented certificate. The Linux TUN path then built its document with the
+  legacy NetMod compatibility builder, which rejects pins, and aborted with
+  “NetMod 1.6.1 cannot preserve an explicit certificate pin”.
+- `src/linux_tunnel.rs` now selects the document from the endpoint: the legacy
+  VMess + WebSocket + TLS document only when no pin is present, otherwise the
+  modern outbound builder (`allowInsecure` on the bundled 1.6.1 core,
+  `pinnedPeerCertSha256` on Xray 26). The SOCKS inbound is UDP-capable in both
+  cases, as the helper requires.
+- `xray::build_config_udp_with_caps` was added so the TUN path does not depend
+  on the global core-capability cache.
+- `cargo test --lib`: **150 passed, 0 failed** (4 new Linux TUN document
+  tests). `cargo clippy --all-targets`: no new warnings. `cargo fmt --check`:
+  clean.
+- `python3 -m unittest discover -s packaging/linux -p 'test_*.py'`: **27
+  passed, 0 failed**.
+- Live Linux TUN validation on the rebuilt AppImage: helper, Xray 1.6.1 and
+  BadVPN started, `sni0` came up, and the tunnel reported
+  `CONNECTED: IPv4 proxy/system HTTPS and UDP DNS verified; IPv6 blocked;
+  exit 51.195.91.135`.
+
 # 2.2.1 — TUN mode DNS repair — 2026-12-02
 
 - Reproduced the reported GUI failure: in TUN mode the engine resolved

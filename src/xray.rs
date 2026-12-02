@@ -339,7 +339,19 @@ pub fn vmess_outbound(ep: &Endpoint) -> Value {
 /// Like [`build_config`] but lets the caller decide whether the private SOCKS
 /// inbound accepts UDP. TUN mode needs UDP (DNS, QUIC, ...).
 pub fn build_config_udp(ep: &Endpoint, settings: &Settings, socks_port: u16, udp: bool) -> Value {
-    let outbound = vmess_outbound(ep);
+    build_config_udp_with_caps(ep, settings, socks_port, udp, core_caps())
+}
+
+/// Like [`build_config_udp`] with an explicit set of core capabilities, so a
+/// caller that already probed the core does not depend on the global cache.
+pub fn build_config_udp_with_caps(
+    ep: &Endpoint,
+    settings: &Settings,
+    socks_port: u16,
+    udp: bool,
+    caps: CoreCaps,
+) -> Value {
+    let outbound = build_outbound_with_caps(ep, caps);
 
     let mut config = json!({
         "log": { "loglevel": core_log_level(settings) },

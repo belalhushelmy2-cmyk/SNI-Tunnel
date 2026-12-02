@@ -4,10 +4,12 @@ use crate::{
     engine::{Phase, StatsEvent},
     logging::Logger,
     migration,
-    model::Endpoint,
+    model::{Endpoint, Settings},
     util,
+    xray::{self, CoreCaps},
 };
 use anyhow::{Context, Result};
+use serde_json::Value;
 use std::{path::PathBuf, process::Stdio, time::Instant};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
@@ -26,6 +28,55 @@ pub struct LinuxTunnel {
     up: u64,
     down: u64,
 }
+/// The Xray core the privileged helper runs, next to the executable.
+fn core_path() -> Result<PathBuf> {
+    let exe = std::env::current_exe()?;
+    let core = exe.parent().unwrap().join("core/xray");
+    anyhow::ensure!(
+        core.is_file(),
+        "Linux TUN core is missing; install the complete V2 package"
+    );
+    Ok(core)
+}
+
+/// The Xray document the privileged Linux helper runs.
+///
+/// The Linux package ships the native 1.6.1 core, so the legacy VMess +
+/// WebSocket + TLS document is kept for profiles that were already working
+/// without a certificate pin. A repaired profile carries a pin, which that
+/// document cannot express, so it uses the modern outbound builder: it emits
+/// `allowInsecure` for the 1.6.1 core and `pinnedPeerCertSha256` for Xray 26.
+/// The private SOCKS inbound always accepts UDP because the helper proves a
+/// SOCKS5 UDP association before it installs any route.
+pub fn tun_config(ep: &Endpoint, settings: &Settings, port: u16, logger: &Logger) -> Result<Value> {
+    let caps = xray::ensure_core_caps(&core_path()?, logger);
+    tun_config_with_caps(ep, settings, port, caps, logger)
+}
+
+fn tun_config_with_caps(
+    ep: &Endpoint,
+    settings: &Settings,
+    port: u16,
+    caps: CoreCaps,
+    logger: &Logger,
+) -> Result<Value> {
+    if ep.protocol == "vmess"
+        && ep.network == "ws"
+        && ep.tls
+        && ep.pinned_cert_sha256.trim().is_empty()
+    {
+        return compat::config(ep, port, "", "warning");
+    }
+    if !ep.pinned_cert_sha256.trim().is_empty() && caps.allow_insecure {
+        logger.warn(
+            "Linux TUN: the bundled Xray 1.6.1 core cannot pin certificates; the server certificate is accepted without verification",
+        );
+    }
+    Ok(xray::build_config_udp_with_caps(
+        ep, settings, port, true, caps,
+    ))
+}
+
 impl LinuxTunnel {
     pub async fn start(
         ep: &Endpoint,
@@ -41,7 +92,7 @@ impl LinuxTunnel {
             "Linux TUN helper is missing; install the complete V2 package"
         );
         let config = util::app_dir().join(format!("linux-tun-{}.json", uuid::Uuid::new_v4()));
-        let value = compat::config(ep, util::free_port(), "", "warning")?;
+        let value = tun_config(ep, settings, util::free_port(), logger)?;
         migration::private_write(&config, &serde_json::to_vec(&value)?)?;
         let mut command = tokio::process::Command::new("pkexec");
         command
@@ -229,5 +280,91 @@ mod tests {
             Some(Phase::FullForwarding)
         );
         assert_eq!(LinuxTunnel::phase("Xray process started"), None);
+    }
+
+    fn ep_ws() -> Endpoint {
+        Endpoint {
+            protocol: "vmess".into(),
+            network: "ws".into(),
+            tls: true,
+            sni: "ea.com".into(),
+            ws_host: "ea.com".into(),
+            ws_path: "/ws".into(),
+            address: "51.195.91.135".into(),
+            port: 10001,
+            uuid: "b831381d-6324-4d53-ad4f-8cda48b30811".into(),
+            allow_insecure: true,
+            ..Default::default()
+        }
+    }
+
+    fn legacy() -> CoreCaps {
+        CoreCaps {
+            xudp: false,
+            allow_insecure: true,
+        }
+    }
+
+    fn modern() -> CoreCaps {
+        CoreCaps {
+            xudp: true,
+            allow_insecure: false,
+        }
+    }
+
+    #[test]
+    fn unpinned_legacy_profile_keeps_the_compatibility_document() {
+        let ep = ep_ws();
+        let logger = Logger::new();
+        let value =
+            tun_config_with_caps(&ep, &Settings::default(), 1080, legacy(), &logger).unwrap();
+        let expected = compat::config(&ep, 1080, "", "warning").unwrap();
+        assert_eq!(value, expected);
+        assert_eq!(value["inbounds"][0]["settings"]["udp"], true);
+    }
+
+    #[test]
+    fn pinned_profile_uses_the_modern_builder_on_a_legacy_core() {
+        let mut ep = ep_ws();
+        ep.pinned_cert_sha256 = "ab".repeat(32);
+        let logger = Logger::new();
+        let value =
+            tun_config_with_caps(&ep, &Settings::default(), 1080, legacy(), &logger).unwrap();
+        let tls = &value["outbounds"][0]["streamSettings"]["tlsSettings"];
+        assert_eq!(tls["allowInsecure"], true);
+        assert!(tls.get("pinnedPeerCertSha256").is_none());
+        assert_eq!(value["inbounds"][0]["settings"]["udp"], true);
+    }
+
+    #[test]
+    fn pinned_profile_uses_the_modern_builder_on_a_modern_core() {
+        let mut ep = ep_ws();
+        ep.pinned_cert_sha256 = "ab".repeat(32);
+        let logger = Logger::new();
+        let value =
+            tun_config_with_caps(&ep, &Settings::default(), 1080, modern(), &logger).unwrap();
+        let tls = &value["outbounds"][0]["streamSettings"]["tlsSettings"];
+        assert_eq!(tls["pinnedPeerCertSha256"], "ab".repeat(32));
+        assert!(tls.get("allowInsecure").is_none());
+    }
+
+    #[test]
+    fn every_tun_document_keeps_the_socks_inbound_on_the_requested_port() {
+        let logger = Logger::new();
+        for caps in [legacy(), modern()] {
+            for pin in ["", &"ab".repeat(32)] {
+                let mut ep = ep_ws();
+                ep.pinned_cert_sha256 = pin.into();
+                let value =
+                    tun_config_with_caps(&ep, &Settings::default(), 4321, caps, &logger).unwrap();
+                assert_eq!(value["inbounds"][0]["protocol"], "socks");
+                assert_eq!(value["inbounds"][0]["port"], 4321);
+                assert_eq!(value["inbounds"][0]["settings"]["udp"], true);
+                assert_eq!(
+                    value["outbounds"][0]["settings"]["vnext"][0]["address"],
+                    "51.195.91.135"
+                );
+            }
+        }
     }
 }
