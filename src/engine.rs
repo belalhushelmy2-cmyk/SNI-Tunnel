@@ -427,21 +427,34 @@ impl Core {
             return;
         }
         // Xray 26 removed `allowInsecure`: pin the server certificate instead.
-        let certificate_result = if cfg!(target_os = "linux") {
-            crate::compat::validate_endpoint(&ep)
-        } else if settings.netmod_compatibility {
-            if mode != "tun" {
-                Err(anyhow::anyhow!("NetMod compatibility requires TUN mode"))
-            } else {
-                crate::compat::validate_endpoint(&ep)
-            }
-        } else {
-            netcheck::ensure_cert_pin(&mut ep).await
-        };
-        if let Err(e) = certificate_result {
-            self.emit(Phase::Error, format!("{e:#}"), None);
-            self.schedule_reconnect(&settings);
+        // The repair pass resolves a blocked name, pins a certificate that does
+        // not cover the link's SNI, and multiplexes a flaky endpoint. It runs
+        // for every protocol, so an untouched VLESS/REALITY link works too.
+        if settings.netmod_compatibility && mode != "tun" {
+            self.emit(
+                Phase::Error,
+                "NetMod compatibility requires TUN mode".into(),
+                None,
+            );
             return;
+        }
+        if settings.netmod_compatibility {
+            if let Err(e) = crate::compat::validate_endpoint(&ep) {
+                self.emit(Phase::Error, format!("{e:#}"), None);
+                return;
+            }
+        }
+        match crate::repair::prepare(&mut ep, &self.logger, settings.auto_repair).await {
+            Ok(repaired) => {
+                if repaired.changed() {
+                    self.emit(Phase::Authenticating, repaired.summary(), None);
+                }
+            }
+            Err(e) => {
+                self.emit(Phase::Error, format!("{e:#}"), None);
+                self.schedule_reconnect(&settings);
+                return;
+            }
         }
         if !ep.pinned_cert_sha256.trim().is_empty() {
             self.logger.info(format!(

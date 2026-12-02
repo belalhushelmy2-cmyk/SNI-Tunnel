@@ -125,6 +125,18 @@ pub struct ServerProfile {
     pub fingerprint: String,
     #[serde(default)]
     pub flow: String,
+    /// VLESS REALITY: the server's X25519 public key (`pbk` in the link).
+    ///
+    /// A non-empty key marks the profile as REALITY even when an older
+    /// `security=reality` parameter was the only thing that said so.
+    #[serde(default)]
+    pub pbk: String,
+    /// REALITY short id (`sid`).
+    #[serde(default)]
+    pub sid: String,
+    /// REALITY spiderX path (`spx`).
+    #[serde(default)]
+    pub spx: String,
     #[serde(default)]
     pub alter_id: u32,
     /// SHA-256 of the server's leaf certificate (hex).
@@ -212,6 +224,9 @@ impl Default for ServerProfile {
             h2_path: d_path(),
             fingerprint: String::new(),
             flow: String::new(),
+            pbk: String::new(),
+            sid: String::new(),
+            spx: String::new(),
             alter_id: 0,
             pinned_cert_sha256: String::new(),
             remark: String::new(),
@@ -317,6 +332,12 @@ pub struct Settings {
     pub mode: String,
     #[serde(default = "d_true")]
     pub auto_reconnect: bool,
+    /// Repair an imported link instead of asking the user to edit it:
+    /// resolve through DNS-over-HTTPS when the local resolver is blocked,
+    /// pin the certificate the server actually presents, and switch MUX on
+    /// when the endpoint drops a share of its handshakes.
+    #[serde(default = "d_true")]
+    pub auto_repair: bool,
     #[serde(default)]
     pub health: HealthSettings,
     #[serde(default)]
@@ -379,6 +400,7 @@ impl Default for Settings {
             socks_port: DEFAULT_SOCKS_PORT,
             mode: d_mode(),
             auto_reconnect: true,
+            auto_repair: true,
             health: HealthSettings::default(),
             performance_mode: crate::performance::PerformanceMode::Balanced,
             minimize_to_tray: true,
@@ -463,6 +485,10 @@ pub struct Endpoint {
     pub h2_path: String,
     pub fingerprint: String,
     pub flow: String,
+    /// REALITY public key; non-empty marks the endpoint as REALITY.
+    pub pbk: String,
+    pub sid: String,
+    pub spx: String,
     pub alter_id: u32,
     pub pinned_cert_sha256: String,
     pub remark: String,
@@ -506,6 +532,9 @@ impl Default for Endpoint {
             h2_path: "/".into(),
             fingerprint: String::new(),
             flow: String::new(),
+            pbk: String::new(),
+            sid: String::new(),
+            spx: String::new(),
             alter_id: 0,
             pinned_cert_sha256: String::new(),
             remark: String::new(),
@@ -552,6 +581,9 @@ pub fn resolve_endpoint(server: &ServerProfile, sni: Option<&SniProfile>) -> End
         h2_path: server.h2_path.clone(),
         fingerprint: server.fingerprint.clone(),
         flow: server.flow.clone(),
+        pbk: server.pbk.clone(),
+        sid: server.sid.clone(),
+        spx: server.spx.clone(),
         alter_id: server.alter_id,
         pinned_cert_sha256: server.pinned_cert_sha256.clone(),
         remark: server.remark.clone(),
@@ -655,6 +687,9 @@ impl Endpoint {
                 self.network,
                 TRANSPORTS.join(", ")
             ));
+        }
+        if !self.pbk.trim().is_empty() && self.protocol != "vless" {
+            return Err("REALITY requires the VLESS protocol".into());
         }
         if self.network == "grpc" && self.grpc_service.trim().is_empty() {
             return Err("gRPC needs a service name".into());

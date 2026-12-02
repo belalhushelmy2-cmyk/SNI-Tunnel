@@ -1,3 +1,33 @@
+# 2.2.0 — unedited links, VLESS and REALITY — 2026-12-02
+
+- `cargo test --all --locked`: **146 unit tests + all integration tests passed,
+  0 failed**. New coverage: REALITY link import/export round trip,
+  `realitySettings` config generation, legacy-core certificate spelling,
+  DNS-JSON answer parsing and certificate-error classification.
+- Original, **unmodified** `vmess://` link from the bug report
+  (`gr1.vpnjantit.com:10001`, `sni=ea.com`, `host=ea.com`, ws `/vpnjantit`,
+  `allowInsecure=true`, MUX 8), run with the native **Xray 1.6.1 core shipped in
+  the 2.1.6 Linux package**:
+  - local DNS `NXDOMAIN` for `vpnjantit.com`; the tool resolved the name over
+    DNS-over-HTTPS and dialed `51.195.91.135`;
+  - the presented certificate (`CN=gr1.vpnjantit.com`) did not cover SNI
+    `ea.com`, so it was pinned for the session;
+  - `xray run -test` accepted the generated configuration and the check
+    command reported `FORWARD proxied GET -> HTTP 200` / `TUNNEL VERIFIED`
+    with exit IP `51.195.91.135`.
+- **VLESS end to end** with the same shipped core: a loopback VLESS inbound on
+  Xray 1.6.1, an untouched `vless://uuid@127.0.0.1:19000?security=none&type=tcp`
+  link, `FORWARD proxied GET -> HTTP 200` / `TUNNEL VERIFIED`.
+- VLESS REALITY is imported, exported and emitted as `realitySettings` in
+  unit tests. **Runtime REALITY needs Xray >= 1.8** (the desktop app downloads
+  26.3.27); the native 1.6.1 core in the Linux package cannot run it. Ordinary
+  VLESS over TLS works there.
+- Certificate pinning is trust-on-first-use for the session: the pin is not
+  written to the stored profile and a later certificate change is rejected.
+- Scoped release: Rust source and Linux portable archive only. The 2.1.6
+  AppImage, DEB/RPM, offline installers and signed Android/TV APKs are not
+  rebuilt here and are not attached to this release.
+
 # Linux desktop 2.1.6 app usage — 2026-10-28
 
 - All 134 Rust library tests passed, including new baseline/delta accounting,

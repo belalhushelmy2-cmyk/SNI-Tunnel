@@ -1,3 +1,11 @@
+## 2.2.0 — import a link, connect, no editing
+
+VMess, VLESS and VLESS REALITY links can be used exactly as they were
+received. Blocked server names fall back to DNS-over-HTTPS, a certificate that
+does not match the link's SNI is pinned for the session, and flaky endpoints
+are multiplexed. Repairs are logged and are never saved into the profile.
+See [release notes](RELEASE_NOTES.md) and [validation](TEST_RESULTS.md).
+
 ## 2.1.6 — per-app traffic usage
 
 Linux desktop: open **App usage → Start monitoring** for measured per-app TCP

@@ -1,3 +1,21 @@
+# 2.2.0 — unedited links and VLESS
+
+- Repair imported links at connect time instead of asking for edits:
+  DNS-over-HTTPS when the local resolver is blocked, a session certificate pin
+  when the link's SNI is not covered by the server certificate, and MUX when
+  the endpoint drops handshakes.
+- Add VLESS REALITY: import, round-trip export and `realitySettings` generation
+  for `pbk`, `sid`, `spx` and `flow`.
+- Use the modern Xray outbound builder on Linux for VMess, VLESS and Trojan;
+  the legacy VMess-only compatibility document is no longer forced there.
+- Emit the certificate trust setting in the spelling the installed core
+  understands: `allowInsecure` for the native 1.6.1 core,
+  `pinnedPeerCertSha256` for Xray 26. WebSocket Host headers keep the legacy
+  string form so both cores accept the same configuration.
+- Add `auto_repair` to settings (on by default), DNS-over-HTTPS and repair
+  modules, and regression tests for REALITY parsing/config generation and
+  certificate-error classification.
+
 # Fedora RPM packaging for desktop 2.1.5
 
 - Publish a native x86_64 RPM with complete Fedora runtime dependencies and bundled

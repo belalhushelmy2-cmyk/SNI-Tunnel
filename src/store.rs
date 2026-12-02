@@ -83,6 +83,13 @@ pub struct ServerFile {
     fingerprint: String,
     #[serde(default)]
     pub flow: String,
+    /// VLESS REALITY public key / short id / spiderX.
+    #[serde(default)]
+    pub pbk: String,
+    #[serde(default)]
+    pub sid: String,
+    #[serde(default)]
+    pub spx: String,
     #[serde(default)]
     pub alter_id: u32,
     #[serde(default)]
@@ -195,6 +202,9 @@ impl From<&ServerProfile> for ServerFile {
             h2_path: s.h2_path.clone(),
             fingerprint: s.fingerprint.clone(),
             flow: s.flow.clone(),
+            pbk: s.pbk.clone(),
+            sid: s.sid.clone(),
+            spx: s.spx.clone(),
             alter_id: s.alter_id,
             remark: s.remark.clone(),
             ws_headers: s.ws_headers.clone(),
@@ -259,6 +269,9 @@ impl From<ServerFile> for ServerProfile {
             h2_path: f.h2_path,
             fingerprint: f.fingerprint,
             flow: f.flow,
+            pbk: f.pbk,
+            sid: f.sid,
+            spx: f.spx,
             alter_id: f.alter_id,
             remark: f.remark,
             ws_headers: f.ws_headers,

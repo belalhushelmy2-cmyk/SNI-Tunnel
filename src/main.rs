@@ -670,17 +670,14 @@ async fn vmess_cmd(cmd: &str, o: &Opts, logger: &Logger) -> Result<i32> {
     let mut ep = resolve_endpoint(&server, sni.as_ref());
 
     // Xray 26 removed `allowInsecure`: pin the server certificate instead.
-    let preparation = if cfg!(target_os = "linux") {
-        sni_tunnel::compat::validate_endpoint(&ep)
-    } else if stored
+    // Repair the link instead of asking for edits: blocked DNS falls back to
+    // DNS-over-HTTPS, a certificate that does not cover the SNI is pinned, and
+    // a flaky endpoint gets MUX. Applies to VMess, VLESS and Trojan alike.
+    let auto_repair = stored
         .as_ref()
-        .is_some_and(|c| c.settings.netmod_compatibility)
-    {
-        sni_tunnel::compat::validate_endpoint(&ep)
-    } else {
-        netcheck::ensure_cert_pin(&mut ep).await
-    };
-    if let Err(e) = preparation {
+        .map(|c| c.settings.auto_repair)
+        .unwrap_or(true);
+    if let Err(e) = sni_tunnel::repair::prepare(&mut ep, logger, auto_repair).await {
         eprintln!("error: {e:#}");
         return Ok(2);
     }
@@ -842,12 +839,13 @@ async fn verify_full_tunnel(o: &Opts, logger: &Logger) -> Result<i32> {
     // The command line may override the profile (MUX, SNI, ...).
     let (server, _cli_sni) = apply_overrides(&server, o)?;
     let mut ep = resolve_endpoint(&server, None);
-    let preparation = if store::load().settings.netmod_compatibility {
-        sni_tunnel::compat::validate_endpoint(&ep)
-    } else {
-        netcheck::ensure_cert_pin(&mut ep).await
-    };
-    if let Err(e) = preparation {
+    if store::load().settings.netmod_compatibility {
+        if let Err(e) = sni_tunnel::compat::validate_endpoint(&ep) {
+            eprintln!("error: {e:#}");
+            return Ok(2);
+        }
+    }
+    if let Err(e) = sni_tunnel::repair::prepare(&mut ep, logger, true).await {
         eprintln!("error: {e:#}");
         return Ok(2);
     }

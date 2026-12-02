@@ -51,13 +51,8 @@ impl Session {
         xray::ensure_core_caps(&xray_path(), logger);
 
         let internal = util::free_port();
-        #[cfg(target_os = "linux")]
-        let cfg = if ep.network == "ws" && ep.tls && ep.pinned_cert_sha256.is_empty() {
-            crate::compat::config(&ep, internal, "", &settings.log_level)?
-        } else {
-            xray::build_config(&ep, settings, internal)
-        };
-        #[cfg(not(target_os = "linux"))]
+        // The modern core owns the connection on every platform. The legacy
+        // NetMod document is only used by the explicit compatibility mode.
         let cfg = xray::build_config(&ep, settings, internal);
         let cfg_path = util::runtime_config_path();
         xray::write_config(&cfg, &cfg_path)?;

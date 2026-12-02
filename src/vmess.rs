@@ -280,6 +280,9 @@ fn profile_from_userinfo(text: &str, query: &str, remark: &str) -> Result<Server
             "sni" | "peer" => p.sni = v,
             "host" => p.ws_host = v,
             "path" => p.ws_path = v,
+            "pbk" | "publicKey" | "public_key" => p.pbk = v,
+            "sid" | "shortId" | "short_id" => p.sid = v,
+            "spx" | "spiderX" | "spider_x" => p.spx = v,
             "alpn" => {
                 p.alpn = v
                     .split(',')
@@ -402,10 +405,29 @@ pub fn to_vmess_link(p: &ServerProfile) -> String {
 /// Export a VLESS/Trojan profile as `scheme://id@host:port?params#name`.
 pub fn to_userinfo_link(p: &ServerProfile) -> String {
     let mut params: Vec<String> = Vec::new();
-    params.push(format!("security={}", if p.tls { "tls" } else { "none" }));
+    let reality = !p.pbk.trim().is_empty();
+    params.push(format!(
+        "security={}",
+        if reality {
+            "reality"
+        } else if p.tls {
+            "tls"
+        } else {
+            "none"
+        }
+    ));
     params.push(format!("type={}", p.network));
     if !p.sni.trim().is_empty() {
         params.push(format!("sni={}", p.sni.trim()));
+    }
+    if reality {
+        params.push(format!("pbk={}", p.pbk.trim()));
+        if !p.sid.trim().is_empty() {
+            params.push(format!("sid={}", p.sid.trim()));
+        }
+        if !p.spx.trim().is_empty() {
+            params.push(format!("spx={}", p.spx.trim()));
+        }
     }
     if !p.ws_host.trim().is_empty() {
         params.push(format!("host={}", p.ws_host.trim()));
@@ -744,6 +766,27 @@ mod tests {
         assert_eq!(p.address, "5.6.7.8");
         assert_eq!(p.port, 8443);
         assert_eq!(p.sni, "ea.com");
+    }
+
+    #[test]
+    fn parses_and_exports_vless_reality_links() {
+        let link = "vless://b831381d-6324-4d53-ad4f-8cda48b30811@1.2.3.4:443?security=reality&sni=www.microsoft.com&fp=chrome&pbk=aKeyThatIsBase64Url&sid=0123abcd&spx=%2Fpath&type=tcp&flow=xtls-rprx-vision#Reality%20node";
+        let p = parse_vmess_link(link).unwrap();
+        assert_eq!(p.protocol, "vless");
+        assert_eq!(p.sni, "www.microsoft.com");
+        assert_eq!(p.pbk, "aKeyThatIsBase64Url");
+        assert_eq!(p.sid, "0123abcd");
+        assert_eq!(p.spx, "/path");
+        assert_eq!(p.flow, "xtls-rprx-vision");
+        assert!(p.tls);
+        let exported = to_vmess_link(&p);
+        assert!(exported.contains("security=reality"));
+        assert!(exported.contains("pbk=aKeyThatIsBase64Url"));
+        assert!(exported.contains("sid=0123abcd"));
+        let back = parse_vmess_link(&exported).unwrap();
+        assert_eq!(back.pbk, p.pbk);
+        assert_eq!(back.sid, p.sid);
+        assert_eq!(back.spx, p.spx);
     }
 
     #[test]

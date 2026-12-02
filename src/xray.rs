@@ -24,11 +24,18 @@ pub struct CoreCaps {
     /// The core knows the `xudpConcurrency` and `xudpProxyUDP443` fields of
     /// the `mux` object (Xray 1.8.6 and newer).
     pub xudp: bool,
+    /// Legacy cores (the native 1.6.1 shipped with the Linux package) only
+    /// understand `allowInsecure`; Xray 26 replaced it with certificate
+    /// pinning. Both are needed to keep one config working on either core.
+    pub allow_insecure: bool,
 }
 
 /// The capabilities of the core that is in use. They are probed once, when the
 /// core is found, and then reused for every configuration.
-static CORE_CAPS: RwLock<CoreCaps> = RwLock::new(CoreCaps { xudp: false });
+static CORE_CAPS: RwLock<CoreCaps> = RwLock::new(CoreCaps {
+    xudp: false,
+    allow_insecure: false,
+});
 
 /// Has the core been probed already? The core cannot change while the app
 /// runs, so one probe per process is enough.
@@ -55,8 +62,13 @@ pub fn ensure_core_caps(exe: &Path, logger: &Logger) -> CoreCaps {
     set_core_caps(caps);
     CAPS_PROBED.store(true, std::sync::atomic::Ordering::Relaxed);
     logger.info(format!(
-        "Xray-core capabilities: XUDP {}",
+        "Xray-core capabilities: XUDP {}, legacy allowInsecure {}",
         if caps.xudp {
+            "supported"
+        } else {
+            "not supported"
+        },
+        if caps.allow_insecure {
             "supported"
         } else {
             "not supported"
@@ -102,7 +114,7 @@ pub fn build_outbound(ep: &Endpoint) -> Value {
 
 /// The outbound document with an explicit set of core capabilities.
 pub fn build_outbound_with_caps(ep: &Endpoint, caps: CoreCaps) -> Value {
-    let stream = stream_settings(ep);
+    let stream = stream_settings(ep, caps);
     let mux = mux_block(ep, caps);
     match ep.protocol.as_str() {
         "trojan" => {
@@ -173,10 +185,29 @@ pub fn build_outbound_with_caps(ep: &Endpoint, caps: CoreCaps) -> Value {
 }
 
 /// The transport part of an outbound (network, TLS and the transport options).
-fn stream_settings(ep: &Endpoint) -> Value {
+fn stream_settings(ep: &Endpoint, caps: CoreCaps) -> Value {
     let mut stream = json!({ "network": ep.network });
 
-    if ep.tls {
+    if !ep.pbk.trim().is_empty() {
+        // VLESS REALITY: the TLS handshake is borrowed from a real site; the
+        // server proves itself with the X25519 key instead of a certificate.
+        let fingerprint = if ep.fingerprint.trim().is_empty() {
+            "chrome".to_string()
+        } else {
+            ep.fingerprint.trim().to_string()
+        };
+        let mut reality = json!({
+            "serverName": ep.sni,
+            "fingerprint": fingerprint,
+            "publicKey": ep.pbk.trim(),
+            "shortId": ep.sid.trim(),
+        });
+        if !ep.spx.trim().is_empty() {
+            reality["spiderX"] = json!(ep.spx.trim());
+        }
+        stream["security"] = json!("reality");
+        stream["realitySettings"] = reality;
+    } else if ep.tls {
         let mut tls = json!({
             "serverName": ep.sni,
         });
@@ -187,9 +218,15 @@ fn stream_settings(ep: &Endpoint) -> Value {
             tls["fingerprint"] = json!(ep.fingerprint);
         }
         // Xray 26 removed `allowInsecure`; the supported way to trust a
-        // certificate that does not match the SNI is to pin it.
+        // certificate that does not match the SNI is to pin it. The native
+        // 1.6.1 core shipped on Linux knows the opposite spelling, so the
+        // same repaired link works on both cores.
         if !ep.pinned_cert_sha256.trim().is_empty() {
-            tls["pinnedPeerCertSha256"] = json!(ep.pinned_cert_sha256.trim());
+            if caps.allow_insecure {
+                tls["allowInsecure"] = json!(true);
+            } else {
+                tls["pinnedPeerCertSha256"] = json!(ep.pinned_cert_sha256.trim());
+            }
         }
         stream["security"] = json!("tls");
         stream["tlsSettings"] = tls;
@@ -204,6 +241,11 @@ fn stream_settings(ep: &Endpoint) -> Value {
             let mut ws = json!({ "path": ep.ws_path });
             if !ep.ws_host.trim().is_empty() {
                 ws["host"] = json!(ep.ws_host);
+                if caps.allow_insecure && !ep.ws_headers.contains_key("Host") {
+                    // The native 1.6.1 core only reads the header form, and its
+                    // JSON decoder wants a single string, not an array.
+                    ws["headers"] = json!({ "Host": ep.ws_host });
+                }
             }
             if !ep.ws_headers.is_empty() {
                 let mut headers = json!({});
@@ -414,6 +456,20 @@ pub fn validate_config(exe: &Path, config_path: &Path) -> Result<()> {
 /// `xudpProxyUDP443` and a configuration with a string in `xudpConcurrency`
 /// have to be rejected. A core that ignores the fields accepts both.
 pub fn probe_core_caps(exe: &Path, logger: &Logger) -> CoreCaps {
+    // Legacy cores accept `allowInsecure` but ignore `pinnedPeerCertSha256`;
+    // Xray 26 does the reverse. The version banner decides the spelling.
+    let legacy = std::process::Command::new(exe)
+        .arg("version")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .and_then(|text| {
+            let rest = text.trim().strip_prefix("Xray ")?;
+            let major = rest.split('.').next()?.parse::<u32>().ok()?;
+            Some(major == 1)
+        })
+        .unwrap_or(false);
     let probe_path = crate::util::runtime_config_path().with_extension("muxprobe.json");
     let probe = |mux: Value| -> Result<()> {
         let cfg = json!({
@@ -445,7 +501,10 @@ pub fn probe_core_caps(exe: &Path, logger: &Logger) -> CoreCaps {
         logger.warn(format!(
             "the core does not accept the XUDP fields: {e:#} - XUDP stays switched off"
         ));
-        return CoreCaps { xudp: false };
+        return CoreCaps {
+            xudp: false,
+            allow_insecure: legacy,
+        };
     }
     // An invalid value has to be reported - that proves the field is known.
     let bad_policy = probe(json!({
@@ -462,6 +521,7 @@ pub fn probe_core_caps(exe: &Path, logger: &Logger) -> CoreCaps {
     let _ = std::fs::remove_file(&probe_path);
     CoreCaps {
         xudp: bad_policy.is_err() && bad_type.is_err(),
+        allow_insecure: legacy,
     }
 }
 
@@ -869,13 +929,25 @@ mod tests {
         ep.mux_xudp_udp443 = "allow".into();
 
         // A core that does not know the fields must not see them.
-        let cfg = build_outbound_with_caps(&ep, CoreCaps { xudp: false });
+        let cfg = build_outbound_with_caps(
+            &ep,
+            CoreCaps {
+                xudp: false,
+                allow_insecure: false,
+            },
+        );
         assert!(cfg["mux"].get("xudpConcurrency").is_none());
         assert!(cfg["mux"].get("xudpProxyUDP443").is_none());
         assert_eq!(cfg["mux"]["enabled"], true);
 
         // A core that knows them gets them.
-        let cfg = build_outbound_with_caps(&ep, CoreCaps { xudp: true });
+        let cfg = build_outbound_with_caps(
+            &ep,
+            CoreCaps {
+                xudp: true,
+                allow_insecure: false,
+            },
+        );
         assert_eq!(cfg["mux"]["xudpConcurrency"], 16);
         assert_eq!(cfg["mux"]["xudpProxyUDP443"], "allow");
     }
@@ -885,7 +957,13 @@ mod tests {
         let mut ep = ep_ws();
         ep.mux_enabled = false;
         ep.mux_xudp_enabled = true;
-        let cfg = build_outbound_with_caps(&ep, CoreCaps { xudp: true });
+        let cfg = build_outbound_with_caps(
+            &ep,
+            CoreCaps {
+                xudp: true,
+                allow_insecure: false,
+            },
+        );
         assert_eq!(cfg["mux"]["enabled"], false);
         assert!(cfg["mux"].get("xudpConcurrency").is_none());
     }
@@ -896,6 +974,34 @@ mod tests {
         assert_eq!(normalize_udp443(" skip "), "skip");
         assert_eq!(normalize_udp443("nonsense"), "reject");
         assert_eq!(normalize_udp443(""), "reject");
+    }
+
+    #[test]
+    fn reality_emits_reality_settings_not_tls_settings() {
+        let mut ep = ep_ws();
+        ep.protocol = "vless".into();
+        ep.network = "tcp".into();
+        ep.tls = true;
+        ep.sni = "www.microsoft.com".into();
+        ep.pbk = "aKeyThatIsBase64Url".into();
+        ep.sid = "0123abcd".into();
+        ep.spx = "/path".into();
+        ep.flow = "xtls-rprx-vision".into();
+        let cfg = build_config(&ep, &Settings::default(), 1081);
+        let ob = &cfg["outbounds"][0];
+        assert_eq!(ob["protocol"], "vless");
+        assert_eq!(ob["streamSettings"]["security"], "reality");
+        assert!(ob["streamSettings"]["tlsSettings"].is_null());
+        let reality = &ob["streamSettings"]["realitySettings"];
+        assert_eq!(reality["serverName"], "www.microsoft.com");
+        assert_eq!(reality["publicKey"], "aKeyThatIsBase64Url");
+        assert_eq!(reality["shortId"], "0123abcd");
+        assert_eq!(reality["spiderX"], "/path");
+        assert_eq!(reality["fingerprint"], "chrome");
+        assert_eq!(
+            ob["settings"]["vnext"][0]["users"][0]["flow"],
+            "xtls-rprx-vision"
+        );
     }
 
     #[test]
@@ -931,6 +1037,25 @@ mod tests {
             tls.get("allowInsecure").is_none(),
             "allowInsecure must not be in the config any more"
         );
+    }
+
+    #[test]
+    fn legacy_core_uses_allow_insecure_for_a_pinned_certificate() {
+        // The Linux package ships the native 1.6.1 core. It ignores
+        // `pinnedPeerCertSha256`, so the repaired link has to be accepted via
+        // the spelling that core actually understands.
+        let mut ep = ep_ws();
+        ep.pinned_cert_sha256 = "ab".repeat(32);
+        let cfg = build_outbound_with_caps(
+            &ep,
+            CoreCaps {
+                xudp: false,
+                allow_insecure: true,
+            },
+        );
+        let tls = &cfg["streamSettings"]["tlsSettings"];
+        assert_eq!(tls["allowInsecure"], true);
+        assert!(tls.get("pinnedPeerCertSha256").is_none());
     }
 
     #[test]
