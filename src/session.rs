@@ -51,8 +51,21 @@ impl Session {
         xray::ensure_core_caps(&xray_path(), logger);
 
         let internal = util::free_port();
-        // The modern core owns the connection on every platform. The legacy
-        // NetMod document is only used by the explicit compatibility mode.
+        // Keep the legacy Linux VMess + WebSocket + TLS path exactly as it
+        // was for profiles that were already working (no pin). A repaired
+        // profile has a pin, and VLESS/Trojan/REALITY use the modern builder;
+        // both emit the spelling the installed core understands.
+        #[cfg(target_os = "linux")]
+        let cfg = if ep.protocol == "vmess"
+            && ep.network == "ws"
+            && ep.tls
+            && ep.pinned_cert_sha256.is_empty()
+        {
+            crate::compat::config(&ep, internal, "", &settings.log_level)?
+        } else {
+            xray::build_config(&ep, settings, internal)
+        };
+        #[cfg(not(target_os = "linux"))]
         let cfg = xray::build_config(&ep, settings, internal);
         let cfg_path = util::runtime_config_path();
         xray::write_config(&cfg, &cfg_path)?;
