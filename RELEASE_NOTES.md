@@ -1,47 +1,30 @@
-# SNI Tunnel 2.2.0 — use the link exactly as you got it
+# SNI Tunnel 2.2.1 — TUN mode DNS repair
 
-This release is about **not editing share links**. A `vmess://` or `vless://`
-link that used to need manual changes (a different SNI, a certificate pin, a
-hard-coded IP, MUX switched on) now connects as written.
+The GUI failure in TUN mode is fixed: **"Server DNS unavailable: [Errno -2] Name or service not known"** no longer happens before the tunnel starts.
 
-- **Blocked DNS is repaired.** When the local resolver returns `NXDOMAIN` for
-  the server name, the name is resolved through DNS-over-HTTPS (Cloudflare,
-  Google, `1.1.1.1`) and that address is dialed. SNI and WebSocket Host stay
-  exactly as the link says.
-- **A certificate that does not cover the SNI is pinned for the session.**
-  This is the normal case for SNI-fronted links: the handshake says
-  `ea.com`, the server presents its own certificate. Instead of failing
-  verification, the certificate the server actually presents is fetched once
-  and pinned for that session (trust-on-first-use). A later certificate swap
-  is still rejected. The pin is never written to the stored profile.
-- **Flaky endpoints are multiplexed.** When a server accepts only some of its
-  TLS handshakes, MUX is switched on so new requests reuse a live connection
-  instead of rolling the dice each time.
-- **VLESS works on Linux.** The Linux session no longer forces every
-  connection through the legacy VMess-only document; VMess, VLESS and Trojan
-  all use the same outbound builder on every platform. NetMod 1.6.1
-  compatibility remains an explicit, opt-in setting.
+- The link-repair pass now runs **before** Linux TUN setup and before the
+  Windows `connect_tun` path. The Linux TUN path resolves the server in order
+  to exempt it from the routing table, and that lookup previously happened
+  before DNS-over-HTTPS repair, so a locally blocked name aborted the whole
+  connection.
+- Recovery (`auto-reconnect`) reuses the repaired endpoint, so a retry no
+  longer repeats the original failed lookup.
+- VMess, VLESS and VLESS REALITY links can still be used exactly as received:
+  blocked names are resolved over DNS-over-HTTPS, a certificate that does not
+  cover the SNI is pinned for the session, and flaky endpoints are
+  multiplexed. SNI and WebSocket Host always stay as the link says.
 
-### VLESS REALITY
-
-VLESS links with `security=reality` (`pbk`, `sid`, `spx`, `flow`) are imported,
-exported and generated into `realitySettings` without losing any field. REALITY
-needs a modern Xray core: the desktop app downloads **Xray 26.3.27** for that.
+VLESS REALITY needs a modern Xray core (the desktop app downloads 26.3.27).
 The native 1.6.1 core shipped in the Linux package supports ordinary VLESS
-over TCP/WebSocket/TLS but **cannot run REALITY**; use a TLS VLESS link there,
-or install a newer core.
+over TCP/WebSocket/TLS but not REALITY. No core binary or core version was
+changed in this release.
 
-Repairs are automatic but can be turned off with `auto_repair: false` in the
-settings file. The log prints every repair it makes. The link itself is never
-modified on disk.
+Desktop Xray, routing, DNS settings, profiles and the Android phone/TV 1.0.6
+APKs are unchanged. macOS and FreeBSD previews remain available in the
+[previous release](https://github.com/belalhushelmy2-cmyk/SNI-Tunnel/releases/tag/v2.1.5).
 
-Desktop Xray, routing, DNS settings, profiles, the TUN datapath and the Android
-phone/TV 1.0.6 APKs are unchanged. macOS and FreeBSD previews remain available
-in the [previous release](https://github.com/belalhushelmy2-cmyk/SNI-Tunnel/releases/tag/v2.1.5).
-
-Linux downloads include the portable archive and source zip. The portable
-archive is used by the existing terminal installer/updater; user configuration
-is preserved. This release ships the native 1.6.1 core from the previous
-package, unchanged.
+Linux downloads include the portable archive and source zip; Windows,
+Android, DEB/RPM/Arch and offline packages are published with the same asset
+names as 2.2.0. User configuration is preserved.
 
 See TEST_RESULTS.md for validation and SHA256SUMS for download integrity.

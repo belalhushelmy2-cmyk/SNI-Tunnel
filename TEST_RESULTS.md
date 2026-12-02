@@ -1,3 +1,16 @@
+# 2.2.1 — TUN mode DNS repair — 2026-12-02
+
+- Reproduced the reported GUI failure: in TUN mode the engine resolved
+  `gr1.vpnjantit.com` through the local resolver before the repair pass, so a
+  blocked DNS answered `[Errno -2] Name or service not known` and the tunnel
+  never started.
+- The repair pass now runs before the Linux TUN branch and before `connect_tun`
+  on Windows. The dial address is the IP from DNS-over-HTTPS while SNI and
+  WebSocket Host stay as the link says; the recovery endpoint is the repaired
+  one, so auto-reconnect keeps working.
+- `cargo test --all --locked`: 146 unit tests and all integration tests passed,
+  0 failed.
+
 # 2.2.0 — unedited links, VLESS and REALITY — 2026-12-02
 
 - `cargo test --all --locked`: **146 unit tests + all integration tests passed,

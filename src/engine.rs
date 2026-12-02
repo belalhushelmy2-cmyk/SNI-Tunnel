@@ -411,25 +411,11 @@ impl Core {
             return;
         }
 
-        #[cfg(target_os = "linux")]
-        if mode == "tun" {
-            self.emit(
-                Phase::Authenticating,
-                "Authorize the network helper; the interface stays unprivileged".into(),
-                None,
-            );
-            match crate::linux_tunnel::LinuxTunnel::start(&ep, &settings, &self.logger).await {
-                Ok(tunnel) => {
-                    self.linux_tunnel = Some(tunnel);
-                }
-                Err(e) => self.emit(Phase::Error, format!("Linux TUN: {e:#}"), None),
-            }
-            return;
-        }
-        // Xray 26 removed `allowInsecure`: pin the server certificate instead.
-        // The repair pass resolves a blocked name, pins a certificate that does
-        // not cover the link's SNI, and multiplexes a flaky endpoint. It runs
-        // for every protocol, so an untouched VLESS/REALITY link works too.
+        // The repair pass has to run BEFORE TUN setup: the tunnel resolves the
+        // server in order to exempt it from the routing table, and a blocked
+        // local resolver would abort the connection before any repair could
+        // happen. It also pins a certificate that does not cover the link's
+        // SNI and multiplexes a flaky endpoint.
         if settings.netmod_compatibility && mode != "tun" {
             self.emit(
                 Phase::Error,
@@ -449,6 +435,9 @@ impl Core {
                 if repaired.changed() {
                     self.emit(Phase::Authenticating, repaired.summary(), None);
                 }
+                // Recovery must reuse the repaired endpoint; otherwise every
+                // reconnect repeats the original DNS failure.
+                self.recovery_endpoint = Some(ep.clone());
             }
             Err(e) => {
                 self.emit(Phase::Error, format!("{e:#}"), None);
@@ -461,6 +450,22 @@ impl Core {
                 "pinning the server certificate (sha256 {})",
                 &ep.pinned_cert_sha256[..16.min(ep.pinned_cert_sha256.len())]
             ));
+        }
+
+        #[cfg(target_os = "linux")]
+        if mode == "tun" {
+            self.emit(
+                Phase::Authenticating,
+                "Authorize the network helper; the interface stays unprivileged".into(),
+                None,
+            );
+            match crate::linux_tunnel::LinuxTunnel::start(&ep, &settings, &self.logger).await {
+                Ok(tunnel) => {
+                    self.linux_tunnel = Some(tunnel);
+                }
+                Err(e) => self.emit(Phase::Error, format!("Linux TUN: {e:#}"), None),
+            }
+            return;
         }
 
         if mode == "tun" {

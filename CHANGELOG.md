@@ -1,3 +1,12 @@
+# 2.2.1 — TUN mode DNS repair
+
+- Run the link-repair pass **before** TUN setup in the connection engine. The
+  Linux TUN path resolves the server to exempt it from the routing table; with
+  a blocked local resolver that happened before DNS-over-HTTPS repair and
+  aborted the connection with "Server DNS unavailable: [Errno -2]".
+- Reuse the repaired endpoint for recovery attempts, so reconnects do not
+  repeat the original lookup failure.
+
 # 2.2.0 — unedited links and VLESS
 
 - Repair imported links at connect time instead of asking for edits:

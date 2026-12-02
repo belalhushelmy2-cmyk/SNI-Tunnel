@@ -1,3 +1,8 @@
+## 2.2.1 — TUN mode DNS repair
+
+TUN mode now resolves a blocked server name through DNS-over-HTTPS before
+tunnel setup. See [release notes](RELEASE_NOTES.md).
+
 ## 2.2.0 — import a link, connect, no editing
 
 VMess, VLESS and VLESS REALITY links can be used exactly as they were
