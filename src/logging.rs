@@ -103,8 +103,18 @@ impl Logger {
     /// Bounded, scrubbed history survives late UI startup and mode changes.
     pub fn snapshot_since(&self, revision: u64) -> Option<(u64, Vec<LogLine>)> {
         let history = self.history.lock().unwrap();
-        if history.0 == revision { return None; }
-        Some((history.0, history.1.iter().filter(|l| self.visible(&l.level)).cloned().collect()))
+        if history.0 == revision {
+            return None;
+        }
+        Some((
+            history.0,
+            history
+                .1
+                .iter()
+                .filter(|l| self.visible(&l.level))
+                .cloned()
+                .collect(),
+        ))
     }
 
     pub fn clear_history(&self) {
@@ -162,7 +172,9 @@ impl Logger {
         {
             let mut history = self.history.lock().unwrap();
             history.1.push_back(line.clone());
-            if history.1.len() > 2000 { history.1.pop_front(); }
+            if history.1.len() > 2000 {
+                history.1.pop_front();
+            }
             history.0 += 1;
         }
         if !self.visible(level) {
@@ -251,7 +263,9 @@ mod tests {
     #[test]
     fn history_retains_latest_two_thousand_lines() {
         let logger = test_logger();
-        for i in 0..2005 { logger.event(i.to_string()); }
+        for i in 0..2005 {
+            logger.event(i.to_string());
+        }
         let (_, lines) = logger.snapshot_since(u64::MAX).unwrap();
         assert_eq!(lines.len(), 2000);
         assert_eq!(lines[0].text, "5");

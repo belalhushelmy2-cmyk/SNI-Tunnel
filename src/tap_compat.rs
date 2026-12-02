@@ -70,10 +70,7 @@ fn command(script: &str) -> tokio::process::Command {
     let mut c = tokio::process::Command::new("powershell.exe");
     c.args(["-NoProfile", "-NonInteractive", "-Command", script])
         .env("SNI_TAP_JOURNAL", journal())
-        .env(
-            "SNI_TUN2SOCKS_EXE",
-            bundled_tun2socks().unwrap_or_default(),
-        )
+        .env("SNI_TUN2SOCKS_EXE", bundled_tun2socks().unwrap_or_default())
         .kill_on_drop(true);
     #[cfg(windows)]
     c.creation_flags(0x08000000);
@@ -83,7 +80,9 @@ fn command(script: &str) -> tokio::process::Command {
 fn bundled_tun2socks() -> Option<PathBuf> {
     let app_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
     let bundled = app_dir.join("compat").join("badvpn-tun2socks.exe");
-    let selected = compat::executable().ok()?.with_file_name("badvpn-tun2socks.exe");
+    let selected = compat::executable()
+        .ok()?
+        .with_file_name("badvpn-tun2socks.exe");
     selected
         .to_string_lossy()
         .eq_ignore_ascii_case(&bundled.to_string_lossy())

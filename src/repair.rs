@@ -188,6 +188,7 @@ async fn presented_cert(host: &str, port: u16, sni: &str) -> Result<Vec<u8>> {
     tls.get_ref()
         .peer_certificate()
         .context("read the server certificate")?
+        .context("the server did not present a certificate")?
         .to_der()
         .context("encode the server certificate")
 }
