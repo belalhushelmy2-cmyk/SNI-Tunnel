@@ -1,3 +1,19 @@
+# Android 1.1.0 validation — 2026-12-22
+
+- 37 JVM tests per flavor pass (`testPhoneDebugUnitTest`, `testTvDebugUnitTest`);
+  debug and signed release assembly and both lint tasks pass with zero errors.
+- `AdvancedConfigTest` generated every DNS-mode configuration and validated each
+  with the pinned Xray 26.10.21 binary (`xray run -test`) via `XRAY_TEST_BINARY`.
+- The same tests confirm TLS fragment uses `finalmask.tcp` (never the ignored
+  `tlsFragment` sockopt), TCP Fast Open, a mixed HTTP/SOCKS5 inbound with
+  optional password auth, ad/QUIC blackhole rules, VMess → VMess `dialerProxy`,
+  and that legacy `config(port)` output is unchanged.
+- Signed APKs verify with apksigner; the retained release certificate digest is
+  7fdde04789f27c710aee29c7ae824bbb3940840af061474e137ded5a196c561c.
+- No physical device, emulator or live VPN session was available in this
+  environment; device-side forwarding, VPN permission flows and hotspot behavior
+  are covered by code paths and unit tests only.
+
 # Android 1.0.6 CPU wake-lock validation — 2026-10-27
 
 - Signed phone/TV release builds passed with 33 JVM tests per flavor and zero

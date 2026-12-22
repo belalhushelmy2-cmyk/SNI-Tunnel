@@ -1,0 +1,138 @@
+package com.snitunnel.app;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Test;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.LinkedHashSet;
+
+import static org.junit.Assert.*;
+
+/** Verifies every new Xray config option and, when a binary is supplied, validates with Xray itself. */
+public class AdvancedConfigTest {
+    private static JSONObject server() throws Exception {
+        return new JSONObject()
+                .put("add", "dial.example").put("port", 443)
+                .put("id", "00000000-0000-4000-8000-000000000104")
+                .put("net", "ws").put("path", "/socket")
+                .put("tls", "tls").put("sni", "ea.com").put("host", "ws.example");
+    }
+    private static TunnelOptions options(String dnsType) {
+        TunnelOptions o = new TunnelOptions(AppSettings.MODE_VPN, AppSettings.AUTO_OFF,
+                true, true, true, true, true, "exit-id", dnsType, "1.1.1.1", "1.1.1.1",
+                AppSettings.ROUTING_ALL, new LinkedHashSet<>(), new LinkedHashSet<>(),
+                true, true, true, true, 8181, AppSettings.SHARE_PROXY,
+                true, "user", "pass", true);
+        o.batterySaver = true;
+        try { o.exitProfile = server(); } catch (Exception e) { throw new RuntimeException(e); }
+        return o;
+    }
+    private static JSONObject findOutbound(JSONObject config, String tag) throws Exception {
+        JSONArray outbounds = config.getJSONArray("outbounds");
+        for (int n = 0; n < outbounds.length(); n++) {
+            JSONObject outbound = outbounds.getJSONObject(n);
+            if (tag.equals(outbound.optString("tag"))) return outbound;
+        }
+        throw new AssertionError("Missing outbound " + tag);
+    }
+    private static boolean hasRule(JSONObject config, String key, String value) throws Exception {
+        JSONArray rules = config.getJSONObject("routing").getJSONArray("rules");
+        for (int n = 0; n < rules.length(); n++) if (value.equals(rules.getJSONObject(n).optString(key))) return true;
+        return false;
+    }
+
+    @Test public void allAdvancedOptionsProduceExpectedConfig() throws Exception {
+        JSONObject config = new Profile(server()).config(1080, options(AppSettings.DNS_DOH));
+        JSONObject stream = findOutbound(config, "proxy").getJSONObject("streamSettings");
+        assertEquals("fragment", stream.getJSONObject("finalmask").getJSONArray("tcp").getJSONObject(0).getString("type"));
+        assertEquals("tlshello", stream.getJSONObject("finalmask").getJSONArray("tcp").getJSONObject(0)
+                .getJSONObject("settings").getString("packets"));
+        assertTrue(stream.getJSONObject("sockopt").getBoolean("tcpFastOpen"));
+        assertEquals("exit", stream.getJSONObject("sockopt").getString("dialerProxy"));
+        assertEquals("vmess", findOutbound(config, "exit").getString("protocol"));
+        assertEquals("blackhole", findOutbound(config, "block").getString("protocol"));
+        assertTrue(hasRule(config, "outboundTag", "block"));
+        assertTrue(config.getJSONArray("inbounds").length() >= 2);
+        JSONObject shared = config.getJSONArray("inbounds").getJSONObject(1);
+        assertEquals("mixed", shared.getString("protocol"));
+        assertEquals("0.0.0.0", shared.getString("listen"));
+        assertEquals(8181, shared.getInt("port"));
+        assertEquals("password", shared.getJSONObject("settings").getString("auth"));
+        assertEquals("https://cloudflare-dns.com/dns-query", config.getJSONObject("dns").getJSONArray("servers").getString(0));
+        assertFalse(config.toString().contains("freedom"));
+        assertFalse(config.toString().contains("tlsFragment"));
+        assertFalse(config.toString().contains("\"allowInsecure\":true"));
+    }
+
+    @Test public void dnsModesSelectCorrectTransport() throws Exception {
+        JSONObject direct = new Profile(server()).config(1080, options("tcp"));
+        assertEquals("tcp", findOutbound(direct, "dns-tcp").getJSONObject("settings").getString("rewriteNetwork"));
+        assertEquals("direct", findOutbound(direct, "dns-tcp").getJSONObject("settings")
+                .getJSONArray("rules").getJSONObject(0).getString("action"));
+        assertFalse(direct.has("dns"));
+
+        JSONObject udp = new Profile(server()).config(1080, options(AppSettings.DNS_UDP));
+        assertEquals("udp", findOutbound(udp, "dns-tcp").getJSONObject("settings").getString("rewriteNetwork"));
+
+        JSONObject doh = new Profile(server()).config(1080, options(AppSettings.DNS_DOH));
+        assertFalse(findOutbound(doh, "dns-tcp").getJSONObject("settings").has("rules"));
+        assertEquals("https://cloudflare-dns.com/dns-query", doh.getJSONObject("dns").getJSONArray("servers").getString(0));
+
+        JSONObject doq = new Profile(server()).config(1080, options(AppSettings.DNS_DOQ));
+        assertEquals("quic+local://1.1.1.1", doq.getJSONObject("dns").getJSONArray("servers").getString(0));
+
+        JSONObject dot = new Profile(server()).config(1080, options(AppSettings.DNS_DOT));
+        assertEquals("tcp://1.1.1.1:853", dot.getJSONObject("dns").getJSONArray("servers").getString(0));
+    }
+
+    @Test public void gamingDisablesMuxAndFastOpenIsSet() throws Exception {
+        JSONObject data = server().put("mux", true);
+        JSONObject config = new Profile(data).config(1080, options(AppSettings.DNS_DOH));
+        assertFalse(findOutbound(config, "proxy").has("mux"));
+        assertTrue(findOutbound(config, "proxy").getJSONObject("streamSettings").getJSONObject("sockopt").getBoolean("tcpFastOpen"));
+        assertTrue(new Profile(data).config(1080).getJSONArray("outbounds").getJSONObject(0).has("mux"));
+    }
+
+    @Test public void publicRoutesExcludePrivateAndLoopback() throws Exception {
+        String[] routes = TunnelOptions.publicRoutes();
+        for (String address : new String[]{"10.0.0.1", "127.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.1.1", "0.1.2.3"}) {
+            assertFalse(address + " must bypass the tunnel", covers(routes, address));
+        }
+        for (String address : new String[]{"1.1.1.1", "8.8.8.8", "93.184.216.34", "142.250.1.1", "196.10.1.1"}) {
+            assertTrue(address + " must go through the tunnel", covers(routes, address));
+        }
+    }
+    private static boolean covers(String[] routes, String address) {
+        String[] octets = address.split("\\.");
+        long ip = (Long.parseLong(octets[0]) << 24) | (Long.parseLong(octets[1]) << 16)
+                | (Long.parseLong(octets[2]) << 8) | Long.parseLong(octets[3]);
+        for (int n = 0; n < routes.length; n += 2) {
+            String[] base = routes[n].split("\\.");
+            long network = (Long.parseLong(base[0]) << 24) | (Long.parseLong(base[1]) << 16)
+                    | (Long.parseLong(base[2]) << 8) | Long.parseLong(base[3]);
+            int prefix = Integer.parseInt(routes[n + 1]);
+            long mask = prefix == 0 ? 0 : (0xffffffffL << (32 - prefix)) & 0xffffffffL;
+            if ((ip & mask) == (network & mask)) return true;
+        }
+        return false;
+    }
+
+    /** Run with XRAY_TEST_BINARY=/path/to/xray to validate against the real pinned core. */
+    @Test public void generatedConfigsPassXrayValidation() throws Exception {
+        String binary = System.getenv("XRAY_TEST_BINARY");
+        if (binary == null || binary.isEmpty()) return;
+        for (String dns : new String[]{AppSettings.DNS_DOH, AppSettings.DNS_DOT, AppSettings.DNS_DOQ, AppSettings.DNS_UDP}) {
+            File file = Files.createTempFile("sni-xray-", ".json").toFile();
+            Files.write(file.toPath(), new Profile(server()).config(1080, options(dns)).toString().getBytes(StandardCharsets.UTF_8));
+            Process process = new ProcessBuilder(binary, "run", "-test", "-config", file.getAbsolutePath())
+                    .redirectErrorStream(true).start();
+            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(dns + ": " + output, process.waitFor() == 0);
+            assertTrue(output.contains("Configuration OK"));
+            file.delete();
+        }
+    }
+}

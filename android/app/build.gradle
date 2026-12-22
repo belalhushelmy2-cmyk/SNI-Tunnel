@@ -7,8 +7,8 @@ android {
         applicationId 'com.snitunnel.android'
         minSdk 29
         targetSdk 35
-        versionCode 7
-        versionName '1.0.6'
+        versionCode 8
+        versionName '1.1.0'
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
         testInstrumentationRunner 'android.test.InstrumentationTestRunner'
     }
@@ -34,6 +34,7 @@ android {
 }
 dependencies {
     implementation files('libs/hev-socks5-tunnel.aar')
+    implementation 'com.google.zxing:core:3.4.1'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
 }

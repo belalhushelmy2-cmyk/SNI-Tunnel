@@ -60,6 +60,11 @@ public final class Profile {
         new Profile(fields).config(1080);
     }
     public JSONObject config(int port) throws Exception {
+        return config(port, TunnelOptions.legacy());
+    }
+
+    /** Builds the Xray config for one connection. The core binary is never modified. */
+    public JSONObject config(int port, TunnelOptions options) throws Exception {
         JSONObject v = value;
         JSONObject user = new JSONObject().put("id",v.getString("id")).put("security",v.optString("scy","auto"));
         JSONObject node = new JSONObject().put("address",v.getString("add")).put("port",v.getInt("port")).put("users",new JSONArray().put(user));
@@ -74,18 +79,75 @@ public final class Profile {
         if (net.equals("ws")) stream.put("wsSettings",new JSONObject().put("path",v.optString("path","/")).put("host",v.optString("host")));
         if (net.equals("grpc")) stream.put("grpcSettings",new JSONObject().put("serviceName",v.optString("path")));
         JSONObject outbound = new JSONObject().put("tag","proxy").put("protocol","vmess").put("settings",new JSONObject().put("vnext",new JSONArray().put(node))).put("streamSettings",stream);
-        if(v.optBoolean("mux",false))outbound.put("mux",new JSONObject().put("enabled",true).put("concurrency",8));
+        if(v.optBoolean("mux",false)&&!options.gaming)outbound.put("mux",new JSONObject().put("enabled",true).put("concurrency",8));
+        if(options.gaming)stream.put("sockopt",new JSONObject().put("tcpFastOpen",true));
+        // TLS Fragment is a TCP transport final mask in this core. tlsFragment sockopt
+        // is silently ignored by Xray 26.10.21, so never emit it.
+        if(options.tlsFragment){
+            JSONObject fragment=new JSONObject().put("type","fragment").put("settings",new JSONObject()
+                .put("packets","tlshello").put("length","100-200").put("delay","10-20").put("maxSplit","2-4"));
+            stream.put("finalmask",new JSONObject().put("tcp",new JSONArray().put(fragment)));
+        }
+        JSONArray outbounds=new JSONArray().put(outbound);
+        if(options.doubleVpn&&options.exitProfile!=null){
+            JSONObject exitConfig=new Profile(options.exitProfile).config(1080,TunnelOptions.legacy());
+            JSONObject exitOutbound=exitConfig.getJSONArray("outbounds").getJSONObject(0);
+            exitOutbound.put("tag","exit");outbounds.put(exitOutbound);
+            JSONObject sockopt=stream.optJSONObject("sockopt");
+            if(sockopt==null){sockopt=new JSONObject();stream.put("sockopt",sockopt);}
+            sockopt.put("dialerProxy","exit");
+        }
+
         JSONObject inbound = new JSONObject().put("listen","127.0.0.1").put("port",port).put("protocol","socks").put("settings",new JSONObject().put("auth","noauth").put("udp",true));
+        if(options.adBlock)inbound.put("sniffing",new JSONObject().put("enabled",true)
+            .put("destOverride",new JSONArray().put("http").put("tls")).put("routeOnly",true));
+        JSONArray inbounds=new JSONArray().put(inbound);
+        if(options.isProxyOnly()||options.shareVpnHotspot||options.shareLan){
+            String listen=(options.shareVpnHotspot||options.shareLan)?"0.0.0.0":"127.0.0.1";
+            inbounds.put(new JSONObject().put("listen",listen).put("port",options.proxyPort)
+                .put("protocol","mixed").put("settings",options.inboundAuth()).put("tag","shared"));
+        }
+
         // Android's resolver sends UDP DNS even when VMess/TCP forwarding works.
-        // Translate only DNS to TCP, then chain it through the same VMess outbound.
-        // No freedom/direct fallback or device-side public DNS connection is added.
+        // The dns outbound either forwards the wire query (direct) or answers it
+        // through Xray's own DNS client (hijack) when a remote DNS type is chosen.
+        String dnsType=options.dnsType==null?"tcp":options.dnsType;
+        boolean hijack="doh".equals(dnsType)||"doq".equals(dnsType)||"dot".equals(dnsType);
+        JSONObject dnsSettings=new JSONObject().put("rewriteNetwork","udp".equals(dnsType)?"udp":"tcp");
+        if(!hijack)dnsSettings.put("rules",new JSONArray().put(new JSONObject().put("action","direct")));
         JSONObject dns = new JSONObject().put("tag","dns-tcp").put("protocol","dns")
-            .put("settings",new JSONObject().put("rewriteNetwork","tcp").put("rules",new JSONArray().put(new JSONObject().put("action","direct"))))
+            .put("settings",dnsSettings)
             .put("streamSettings",new JSONObject().put("sockopt",new JSONObject().put("dialerProxy","proxy")));
+        outbounds.put(dns);
         JSONObject rule = new JSONObject().put("type","field").put("network","udp").put("port","53").put("outboundTag","dns-tcp");
-        return new JSONObject().put("log",new JSONObject().put("loglevel","warning"))
-            .put("inbounds",new JSONArray().put(inbound)).put("outbounds",new JSONArray().put(outbound).put(dns))
-            .put("routing",new JSONObject().put("rules",new JSONArray().put(rule)));
+        JSONArray rules=new JSONArray().put(rule);
+        if(options.blockQuic||options.adBlock){
+            if(options.blockQuic)rules.put(new JSONObject().put("type","field").put("network","udp").put("port","443").put("outboundTag","block"));
+            if(options.adBlock){
+                JSONArray domains=new JSONArray();
+                for(String domain:TunnelOptions.adDomains())domains.put("domain:"+domain);
+                rules.put(new JSONObject().put("type","field").put("domain",domains).put("outboundTag","block"));
+            }
+            outbounds.put(new JSONObject().put("tag","block").put("protocol","blackhole")
+                .put("settings",new JSONObject().put("response",new JSONObject().put("type","none"))));
+        }
+        JSONObject config=new JSONObject().put("log",new JSONObject().put("loglevel","warning"))
+            .put("inbounds",inbounds).put("outbounds",outbounds)
+            .put("routing",new JSONObject().put("rules",rules));
+        if(hijack)config.put("dns",new JSONObject().put("servers",new JSONArray().put(dnsServerEntry(dnsType,options.dnsServer))));
+        return config;
+    }
+    private static String dnsServerEntry(String type,String server){
+        String host=server.trim().isEmpty()?"1.1.1.1":server.trim();
+        if("doq".equals(type))return "quic+local://"+host;
+        if("dot".equals(type))return "tcp://"+host+":853"; // core has no DoT client; TCP:853 fallback
+        switch(host){
+            case "1.1.1.1":return "https://cloudflare-dns.com/dns-query";
+            case "8.8.8.8":return "https://dns.google/dns-query";
+            case "9.9.9.9":return "https://dns.quad9.net/dns-query";
+            case "94.140.14.14":return "https://dns.adguard-dns.com/dns-query";
+            default:return "https://"+host+"/dns-query";
+        }
     }
     private static JSONObject tlsOptions(JSONObject profile,String sni)throws Exception {
         JSONObject options=new JSONObject().put("serverName",sni);
