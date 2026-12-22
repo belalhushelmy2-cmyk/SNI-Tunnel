@@ -363,12 +363,24 @@ impl Core {
     }
 
     async fn connect(&mut self) {
-        #[cfg(target_os = "linux")]
-        if self.linux_tunnel.is_some() {
-            return;
-        }
-        if self.live.is_some() {
-            return;
+        // A previous attempt may have left a core process, helper, TUN device or
+        // system proxy behind. Silently returning here (the old behavior) made
+        // Connect do nothing and made auto-reconnect a no-op. Start from a clean
+        // slate instead, but never tear down a session that is actually forwarding.
+        let leftover = self.live.is_some() || {
+            #[cfg(target_os = "linux")]
+            { self.linux_tunnel.is_some() }
+            #[cfg(not(target_os = "linux"))]
+            { false }
+        };
+        if leftover {
+            if self.last_phase.get().forwarding() {
+                self.logger.info("already connected; ignoring connect request");
+                return;
+            }
+            self.logger.warn("previous session was not fully torn down; cleaning up before connecting");
+            self.emit(Phase::Disconnecting, "cleaning up the previous session".into(), None);
+            self.teardown().await;
         }
         if let Err(error) = crate::util::ensure_no_competing_client() {
             self.emit(Phase::Error, error.to_string(), None);
