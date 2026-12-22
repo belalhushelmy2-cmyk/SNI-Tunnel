@@ -53,6 +53,9 @@ pub async fn ensure_package(pkg: &CorePackage, verify: bool, logger: &Logger) ->
     logger.info(format!("Downloading {} ...", pkg.label));
     let client = reqwest::Client::builder()
         .user_agent("SniTunnel/0.1")
+        // A stalled mirror must fail the attempt, not spin forever.
+        .connect_timeout(std::time::Duration::from_secs(20))
+        .timeout(std::time::Duration::from_secs(300))
         .build()
         .context("build http client")?;
     let resp = client

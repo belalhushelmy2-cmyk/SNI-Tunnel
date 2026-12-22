@@ -229,7 +229,9 @@ impl LinuxTunnel {
             let _ = input.write_all(b"stop\n").await;
             let _ = input.flush().await;
         }
-        let clean = matches!(tokio::time::timeout(std::time::Duration::from_secs(35), self.child.wait()).await,
+        // The helper checks for "stop" between steps; a short grace period keeps
+        // Disconnect responsive even while it is mid-verification.
+        let clean = matches!(tokio::time::timeout(std::time::Duration::from_secs(8), self.child.wait()).await,
             Ok(Ok(status)) if status.success());
         if !clean {
             let _ = self.child.kill().await;
@@ -256,8 +258,10 @@ impl LinuxTunnel {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .kill_on_drop(true);
+        // Bounded so Disconnect cannot wait on an unanswered authorization
+        // prompt forever; the journal still allows a later manual recovery.
         let result =
-            tokio::time::timeout(std::time::Duration::from_secs(60), command.status()).await??;
+            tokio::time::timeout(std::time::Duration::from_secs(20), command.status()).await??;
         anyhow::ensure!(result.success(), "Emergency recovery failed or authorization was cancelled; run the installed network.py --recover with administrator rights");
         Ok(())
     }
