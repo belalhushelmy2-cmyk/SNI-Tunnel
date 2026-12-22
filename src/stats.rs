@@ -79,7 +79,40 @@ impl Traffic {
 /// connections are tracked from that log.
 #[derive(Debug, Default)]
 pub struct ConnCounter {
-    open: Mutex<HashSet<String>>,
+    open: Mutex<OpenSet>,
+}
+
+/// Bounded set: a long session whose "connection ends" lines are lost must not
+/// grow without limit. The oldest socket is evicted beyond the cap.
+#[derive(Debug, Default)]
+struct OpenSet {
+    entries: HashSet<String>,
+    order: std::collections::VecDeque<String>,
+}
+
+const MAX_TRACKED_CONNECTIONS: usize = 4096;
+
+impl OpenSet {
+    fn insert(&mut self, socket: String) {
+        if !self.entries.insert(socket.clone()) {
+            return;
+        }
+        self.order.push_back(socket);
+        while self.entries.len() > MAX_TRACKED_CONNECTIONS {
+            match self.order.pop_front() {
+                Some(old) => {
+                    self.entries.remove(&old);
+                }
+                None => break,
+            }
+        }
+    }
+    fn remove(&mut self, socket: &str) {
+        self.entries.remove(socket);
+    }
+    fn len(&self) -> usize {
+        self.entries.len()
+    }
 }
 
 impl ConnCounter {
@@ -148,6 +181,17 @@ mod tests {
         let c = ConnCounter::new();
         c.observe("from udp:198.18.0.1:62972 accepted udp:1.1.1.1:53 [tun-in >> proxy]");
         assert_eq!(c.active(), 0);
+    }
+
+    #[test]
+    fn tracked_connections_are_bounded() {
+        let c = ConnCounter::new();
+        for n in 0..(MAX_TRACKED_CONNECTIONS + 100) {
+            c.observe(&format!(
+                "from tcp:198.18.0.1:{n} accepted tcp:104.26.12.205:443 [tun-in >> proxy]"
+            ));
+        }
+        assert_eq!(c.active(), MAX_TRACKED_CONNECTIONS as u64);
     }
 
     #[test]
