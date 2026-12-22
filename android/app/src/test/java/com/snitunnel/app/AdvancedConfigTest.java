@@ -61,7 +61,7 @@ public class AdvancedConfigTest {
         assertEquals("0.0.0.0", shared.getString("listen"));
         assertEquals(8181, shared.getInt("port"));
         assertEquals("password", shared.getJSONObject("settings").getString("auth"));
-        assertEquals("https://cloudflare-dns.com/dns-query", config.getJSONObject("dns").getJSONArray("servers").getString(0));
+        assertEquals("https://1.1.1.1/dns-query", config.getJSONObject("dns").getJSONArray("servers").getString(0));
         assertFalse(config.toString().contains("freedom"));
         assertFalse(config.toString().contains("tlsFragment"));
         assertFalse(config.toString().contains("\"allowInsecure\":true"));
@@ -83,7 +83,7 @@ public class AdvancedConfigTest {
 
         JSONObject doh = new Profile(server()).config(1080, options(AppSettings.DNS_DOH));
         assertFalse(findOutbound(doh, "dns-tcp").getJSONObject("settings").has("rules"));
-        assertEquals("https://cloudflare-dns.com/dns-query", doh.getJSONObject("dns").getJSONArray("servers").getString(0));
+        assertEquals("https://1.1.1.1/dns-query", doh.getJSONObject("dns").getJSONArray("servers").getString(0));
 
         JSONObject doq = new Profile(server()).config(1080, options(AppSettings.DNS_DOQ));
         assertEquals("quic+local://1.1.1.1", doq.getJSONObject("dns").getJSONArray("servers").getString(0));

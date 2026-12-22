@@ -161,10 +161,13 @@ public final class Profile {
         if("doq".equals(type))return "quic+local://"+host;
         if("udp".equals(type))return "udp://"+host+":53";
         switch(host){
-            case "1.1.1.1":return "https://cloudflare-dns.com/dns-query";
-            case "8.8.8.8":return "https://dns.google/dns-query";
-            case "9.9.9.9":return "https://dns.quad9.net/dns-query";
-            case "94.140.14.14":return "https://dns.adguard-dns.com/dns-query";
+            // IP-literal URLs skip the bootstrap resolution of the DoH hostname:
+            // that lookup can hang when the phone resolver is unusable, which
+            // would leave the tunnel without any DNS.
+            case "1.1.1.1":return "https://1.1.1.1/dns-query";
+            case "8.8.8.8":return "https://8.8.8.8/dns-query";
+            case "9.9.9.9":return "https://9.9.9.9/dns-query";
+            case "94.140.14.14":return "https://94.140.14.14/dns-query";
             default:return "https://"+host+"/dns-query";
         }
     }

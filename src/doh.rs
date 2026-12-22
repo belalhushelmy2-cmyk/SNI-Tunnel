@@ -11,10 +11,11 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 
 /// Public resolvers that speak the JSON API (`application/dns-json`).
+/// IP-literal URLs only: resolving a DoH hostname first can hang exactly when
+/// DNS is the thing being repaired.
 const ENDPOINTS: &[&str] = &[
-    "https://cloudflare-dns.com/dns-query",
-    "https://dns.google/resolve",
     "https://1.1.1.1/dns-query",
+    "https://8.8.8.8/resolve",
 ];
 
 /// Pull the A/AAAA answers out of a DNS-JSON document.
