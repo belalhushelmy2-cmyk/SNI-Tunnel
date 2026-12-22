@@ -1,19 +1,16 @@
-# SNI Tunnel 2.2.6 - faster, stable connections
+# SNI Tunnel 2.2.8 - Linux helper connect fix
 
-Performance and stability release. No Xray core, routing, DNS or feature behavior change.
+Hotfix for a Linux TUN-mode crash introduced in 2.2.7. No Xray core change.
 
-- **Faster connect.** TLS repair probes run in parallel (2 at 4 s) instead of
-  sequentially (3 at 6 s); certificate pinning timeout 8 s -> 4 s; verification
-  probe 25 s -> 15 s. Typical connect for a certificate-mismatched server drops
-  from ~20 s to ~8 s.
-- **Stable health checks.** A single slow or timed-out verification no longer
-  marks the tunnel DEGRADED or triggers a reconnect; three consecutive
-  failures are required. No probe pile-up.
-- **No more endless "connecting securely".** A connect phase with no progress
-  for 180 s is stopped with a definite error instead of spinning forever.
-- **Bounded disconnect.** Helper stop grace 8 s, emergency recovery 20 s.
-- **Clean slate before every connect.** Leftover core/helper/TUN/proxy state
-  is torn down first.
+- **Fixed: "cannot access local variable 'uplink'" on connect.** The Linux
+  network helper logged the physical uplink before it had been determined,
+  so every TUN-mode connect aborted immediately with a helper error. The
+  helper now resolves the uplink and gateway first, then logs them.
+- **Carries Android 1.1.8** (also in 2.2.7): automatic DoT/DoQ/UDP DNS
+  fallback to DoH when a selected DNS transport cannot pass the tunnel,
+  removal of media CDN domains (facebook.net/fbcdn.net) from the ad blocker,
+  and remote UDP DNS routed through the tunnel.
 
-Validated on the user's Linux PC: full desktop suite passes (151 library tests
-plus integration suites, 0 failures). See TEST_RESULTS.md and SHA256SUMS.
+Validated: Python packaging suite (27 tests) passes, pyflakes is clean, and
+the full release pipeline gates every platform. See TEST_RESULTS.md and
+SHA256SUMS.

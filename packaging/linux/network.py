@@ -571,7 +571,6 @@ def backend(options, recover_only=False):
     if preflight.returncode or not json.loads(preflight.stdout):
         raise RecoverableError('No physical route to the server: ' + preflight.stderr.strip())
     route_result = preflight
-    log('CONFIGURING: server ' + address + ' resolved via ' + uplink + ' (gateway ' + str(gateway) + ', source ' + str(source) + ')')
     if route_result.returncode:
         raise RecoverableError('Physical network route unavailable: ' + route_result.stderr.strip())
     routes = json.loads(route_result.stdout)
@@ -580,6 +579,7 @@ def backend(options, recover_only=False):
     route = routes[0]
     uplink = route['dev']
     source = route.get('prefsrc') or route.get('src')
+    log('CONFIGURING: server ' + address + ' resolved via ' + uplink + ' (gateway ' + str(route.get('gateway')) + ', source ' + str(source) + ')')
     if not source or uplink == DEVICE:
         raise RecoverableError('Cannot identify the physical uplink and source address.')
     server['address'] = address
