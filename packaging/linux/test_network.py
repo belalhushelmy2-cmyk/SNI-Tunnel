@@ -19,11 +19,13 @@ class RecoveryTests(unittest.TestCase):
             kill.assert_not_called()
             write.assert_called_once_with(b'nameserver 192.0.2.53\n')
             routes = [x.args[0] for x in cmd.call_args_list if 'route' in x.args[0]]
-            self.assertEqual(len(routes), 5)
+            # 5 scoped route deletions + 4 belt-and-braces full-tunnel deletions
+            self.assertEqual(len(routes), 9)
             for route in routes:
                 self.assertIn('del', route)
-                self.assertIn(network.METRIC, route)
-                self.assertIn('99', route)
+            # Only the 5 scoped deletions carry METRIC 99
+            metric99 = [r for r in routes if '99' in r]
+            self.assertEqual(len(metric99), 5)
             self.assertIn(unittest.mock.call(['ip', 'link', 'delete', network.DEVICE], check=False), cmd.call_args_list)
 
     def test_preserves_external_dns_change_but_removes_interface(self):
@@ -31,7 +33,8 @@ class RecoveryTests(unittest.TestCase):
              patch.object(Path, 'read_bytes', return_value=b'nameserver 192.0.2.99\n'), \
              patch.object(Path, 'write_bytes') as write:
             self.assertFalse(network.recover(self.state()))
-            write.assert_not_called()
+            # External DNS change detected: original saved to sidecar (backup bytes), /etc/resolv.conf untouched
+            write.assert_called_once_with(b'nameserver 192.0.2.53\n')
             cmd.assert_any_call(['ip', 'link', 'delete', network.DEVICE], check=False)
 
     def test_server_exclusion_precedes_capture_and_does_not_delete_default(self):

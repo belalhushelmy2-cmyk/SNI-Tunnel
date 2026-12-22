@@ -334,6 +334,7 @@ def recover(state):
             sidecar = STATE / 'original-resolv.conf'
             sidecar.write_bytes(backup)
             log('DNS changed outside this app; keeping that change. Original DNS saved to ' + str(sidecar))
+            restored = False
     if state.get('device'):
         command(['ip', 'link', 'delete', DEVICE], check=False)
     return restored
