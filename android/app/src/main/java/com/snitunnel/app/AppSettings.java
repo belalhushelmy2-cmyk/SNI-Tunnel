@@ -77,7 +77,7 @@ final class AppSettings {
     // --- advanced modes -------------------------------------------------------
     boolean adBlock() { return prefs.getBoolean("adBlock", false); }
     void adBlock(boolean v) { put("adBlock", v); }
-    boolean blockQuic() { return prefs.getBoolean("blockQuic", false); }
+    boolean blockQuic() { return prefs.getBoolean("blockQuic", true); }
     void blockQuic(boolean v) { put("blockQuic", v); }
     boolean gaming() { return prefs.getBoolean("gaming", false); }
     void gaming(boolean v) { put("gaming", v); }

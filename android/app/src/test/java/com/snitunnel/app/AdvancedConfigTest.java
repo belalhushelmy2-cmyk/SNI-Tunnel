@@ -148,6 +148,23 @@ public class AdvancedConfigTest {
         assertFalse(new Profile(server()).config(1080).toString().contains("::/0"));
     }
 
+    @Test public void dotBypassBlockedAndQuicOffByDefault() throws Exception {
+        JSONObject config = new Profile(server()).config(1080, options(AppSettings.DNS_DOH));
+        JSONArray rules = config.getJSONObject("routing").getJSONArray("rules");
+        boolean dotBlocked = false, quicBlocked = false;
+        for (int n = 0; n < rules.length(); n++) {
+            JSONObject r = rules.getJSONObject(n);
+            if ("853".equals(r.optString("port")) && "block".equals(r.optString("outboundTag"))) dotBlocked = true;
+            if ("udp".equals(r.optString("network")) && "443".equals(r.optString("port"))
+                    && "block".equals(r.optString("outboundTag"))) quicBlocked = true;
+        }
+        assertTrue("Direct DoT to port 853 must be blocked so apps use VPN DNS", dotBlocked);
+        assertTrue("QUIC must be blocked by default on this server", quicBlocked);
+        assertEquals("dns-tcp", findOutbound(config, "dns-tcp").getString("tag"));
+        assertEquals("proxy", findOutbound(config, "dns-tcp").getJSONObject("streamSettings")
+                .getJSONObject("sockopt").getString("dialerProxy"));
+    }
+
     @Test public void publicRoutesExcludePrivateAndLoopback() throws Exception {
         String[] routes = TunnelOptions.publicRoutes();
         for (String address : new String[]{"10.0.0.1", "127.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.1.1", "0.1.2.3"}) {

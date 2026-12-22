@@ -137,6 +137,13 @@ public final class Profile {
         outbounds.put(dns);
         JSONObject rule = new JSONObject().put("type","field").put("network","udp").put("port","53").put("outboundTag","dns-tcp");
         JSONArray rules=new JSONArray().put(rule);
+        // Android Private DNS and some apps bypass the VPN's DNS by sending
+        // DoT on port 853. Blocking it makes them fall back to the VPN's own
+        // DNS, which respects the IPv6 setting and never hangs on port 853.
+        // Port 443 is left alone: the core's own DoH uses it to resolve names.
+        outbounds.put(new JSONObject().put("tag","block").put("protocol","blackhole")
+            .put("settings",new JSONObject().put("response",new JSONObject().put("type","none"))));
+        rules.put(new JSONObject().put("type","field").put("network","tcp,udp").put("port","853").put("outboundTag","block"));
         if(options.blockQuic||options.adBlock||!options.ipv6){
             if(options.blockQuic)rules.put(new JSONObject().put("type","field").put("network","udp").put("port","443").put("outboundTag","block"));
             if(options.adBlock){
@@ -147,8 +154,6 @@ public final class Profile {
             // IPv6 is captured by the VPN so it cannot leak; the option decides
             // whether it is tunneled (on) or blackholed (off).
             if(!options.ipv6)rules.put(new JSONObject().put("type","field").put("ip",new JSONArray().put("::/0")).put("outboundTag","block"));
-            outbounds.put(new JSONObject().put("tag","block").put("protocol","blackhole")
-                .put("settings",new JSONObject().put("response",new JSONObject().put("type","none"))));
         }
         JSONObject config=new JSONObject().put("log",new JSONObject().put("loglevel","warning"))
             .put("inbounds",inbounds).put("outbounds",outbounds)
