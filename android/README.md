@@ -1,6 +1,8 @@
-# SNI Tunnel for Android and Android TV 1.1.4
+# SNI Tunnel for Android and Android TV 1.1.5
 
-1.1.4 repairs shared local ids that made every copy of a server look selected,
+1.1.5 adds animated screen transitions, touch ripples, a connecting progress
+bar and pulsing state chip, animated tab icons and usage chart, and clearer
+Connect / Connecting… / Disconnect states. 1.1.4 repairs shared local ids that made every copy of a server look selected,
 falls back to the address for blank names, and shows the duplicate-cleanup
 action above the list.
 

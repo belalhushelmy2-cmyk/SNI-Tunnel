@@ -52,7 +52,9 @@ public final class MainActivity extends Activity {
     private EditText search,importBox,dnsServerBox,bootstrapBox,hostBox,portBox,userBox,passBox;
     private boolean tv,readable=true,sortLatency,favoritesOnly;
     private ConnectivityManager.NetworkCallback hotspotCallback;
-    private String lastHotspotSsid;
+    private String lastHotspotSsid,lastAnimatedScreen;
+    private android.animation.ObjectAnimator pulse;
+    private ProgressBar connectProgress;
     private String screen=S_CONNECTION,query="",settingsQuery="";
     private Theme theme;
     private final Runnable tick=new Runnable(){public void run(){refreshStatus();handler.postDelayed(this,1000);}};
@@ -164,9 +166,10 @@ public final class MainActivity extends Activity {
 
     private void render(){
         theme=Theme.current(this,settings);
+        if(pulse!=null){pulse.cancel();pulse=null;}
         statusText=null;connectAction=null;serverTitle=null;downValue=null;upValue=null;sessionValue=null;
         latencyValue=null;feedback=null;usageTotal=null;heroState=null;serverPing=null;lastEventText=null;
-        dnsServerBox=null;bootstrapBox=null;hostBox=null;
+        connectProgress=null;dnsServerBox=null;bootstrapBox=null;hostBox=null;
         portBox=null;userBox=null;passBox=null;serverList=null;search=null;importBox=null;settingsCards.clear();
         content.removeAllViews();topBar.removeAllViews();if(sidebar!=null)sidebar.removeAllViews();
         root.setBackgroundColor(theme.bg);content.setBackgroundColor(theme.bg);
@@ -203,6 +206,12 @@ public final class MainActivity extends Activity {
         space(content,10);
         if(bottomBar!=null)updateBottomBar();
         refreshStatus();
+        if(!screen.equals(lastAnimatedScreen)){
+            lastAnimatedScreen=screen;
+            content.setAlpha(0f);content.setTranslationY(dp(10));
+            content.animate().alpha(1f).translationY(0f).setDuration(180)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
         if(tv){View first=firstFocusable(content);if(first!=null)first.post(first::requestFocus);}
     }
     private String screenTitle(String s){
@@ -279,7 +288,11 @@ public final class MainActivity extends Activity {
             LinearLayout item=(LinearLayout)bottomBar.getChildAt(n);
             Object[] tag=(Object[])item.getTag();
             boolean on=new String[]{S_CONNECTION,S_CONFIGS,S_USAGE,S_SETTINGS}[n].equals(active);
-            ((ImageView)tag[0]).setColorFilter(on?theme.accent:theme.muted);
+            int color=on?theme.accent:theme.muted;
+            if(n==0&&TunnelService.active)color=TunnelService.verified?theme.positive:theme.warning;
+            ImageView icon=(ImageView)tag[0];
+            icon.setColorFilter(color);
+            icon.animate().scaleX(on?1.12f:1f).scaleY(on?1.12f:1f).setDuration(160).start();
             ((TextView)tag[1]).setTextColor(on?theme.accent:theme.muted);
             GradientDrawable d=new GradientDrawable();d.setCornerRadius(dp(14));
             d.setColor(on?theme.accentSoft:Color.TRANSPARENT);item.setBackground(d);
@@ -299,6 +312,12 @@ public final class MainActivity extends Activity {
         connectAction=button(hero,"Connect",v->{if(TunnelService.active)stop();else prepare(false);},true);
         connectAction.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(52)));
         connectAction.setPadding(dp(14),dp(10),dp(14),dp(10));
+        connectProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        connectProgress.setIndeterminate(true);
+        connectProgress.setIndeterminateTintList(ColorStateList.valueOf(theme.accent));
+        connectProgress.setVisibility(View.GONE);
+        LinearLayout.LayoutParams progressParams=new LinearLayout.LayoutParams(-1,dp(3));
+        progressParams.setMargins(0,dp(8),0,0);hero.addView(connectProgress,progressParams);
 
         LinearLayout active=card();label(active,"ACTIVE SERVER",10,theme.muted,true);
         serverTitle=label(active,selectedName(),17,theme.text,true);
@@ -400,7 +419,11 @@ public final class MainActivity extends Activity {
             label(item,p.value.optString("add")+":"+p.value.optInt("port")+"  ·  "+p.value.optString("net","tcp")+" / "+p.value.optString("tls","none"),12,theme.muted,false);
             TextView pingLine=label(item,"SNI: "+p.value.optString("sni","default")+"  ·  "+pingText(p),12,theme.muted,false);
             autoPing(p,pingLine);
-            LinearLayout a=row(item);button(a,"Use",v->{store.select(p.id());serverRows();message("Server selected. Connect or Reconnect from Connection.");},true);
+            LinearLayout a=row(item);
+            button(a,selected?"Selected ✓":"Use",v->{
+                if(selected){message("Already selected. Connect from Connection.");return;}
+                store.select(p.id());serverRows();message("Server selected. Connect or Reconnect from Connection.");
+            },!selected);
             button(a,"Edit",v->edit(p),false);button(a,"Test",v->test(p),false);
             LinearLayout b=row(item);button(b,"Favorite",v->{try{p.value.put("favorite",!p.value.optBoolean("favorite",false));store.save(profiles);serverRows();}catch(Exception e){message("Could not save favorite.");}},false);
             button(b,"Duplicate",v->duplicate(p),false);button(b,"More",v->serverMore(p),false);
@@ -459,14 +482,27 @@ public final class MainActivity extends Activity {
         private final Map<String,long[]> days;private final Theme t;
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG),text=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF bar=new RectF();
+        private float progress=1f;private android.animation.ValueAnimator animator;
         UsageChart(Context c,Map<String,long[]> days,Theme t){super(c);this.days=days;this.t=t;}
+        @Override protected void onAttachedToWindow(){
+            super.onAttachedToWindow();
+            animator=android.animation.ValueAnimator.ofFloat(0f,1f);
+            animator.setDuration(450);
+            animator.setInterpolator(new android.view.animation.DecelerateInterpolator());
+            animator.addUpdateListener(a->{progress=(float)a.getAnimatedValue();invalidate();});
+            animator.start();
+        }
+        @Override protected void onDetachedFromWindow(){
+            if(animator!=null)animator.cancel();
+            super.onDetachedFromWindow();
+        }
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);int w=getWidth(),h=getHeight();long max=1;
             for(long[] v:days.values())max=Math.max(max,v[0]+v[1]);
             float slot=(float)w/days.size();int n=0;
             paint.setColor(t.accentSoft);text.setColor(t.muted);text.setTextSize(dp(9));
             for(long[] v:days.values()){
-                float height=(v[0]+v[1])/(float)max*(h-dp(24));float x=n*slot+dp(2);
+                float height=(v[0]+v[1])/(float)max*(h-dp(24))*progress;float x=n*slot+dp(2);
                 bar.set(x,h-height-dp(18),x+slot-dp(4),h-dp(18));
                 canvas.drawRoundRect(bar,dp(3),dp(3),paint);
                 if(n%6==0)canvas.drawText(n==days.size()-1?"now":String.valueOf(n-days.size()+1),x,h-dp(4),text);
@@ -1041,10 +1077,19 @@ public final class MainActivity extends Activity {
     private void refreshStatus(){
         try{
             if(statusText!=null){statusText.setText(TunnelService.status);statusText.setTextColor(TunnelService.verified?theme.positive:TunnelService.active?theme.warning:theme.muted);}
-            if(connectAction!=null)connectAction.setText(TunnelService.active?(TunnelService.verified?"Disconnect":"Cancel"):"Connect");
+            if(connectAction!=null)connectAction.setText(TunnelService.active?(TunnelService.verified?"Disconnect":"Connecting…"):"Connect");
+            if(connectProgress!=null)connectProgress.setVisibility(TunnelService.active&&!TunnelService.verified?View.VISIBLE:View.GONE);
             if(heroState!=null){
                 heroState.setText(TunnelService.verified?"● Connected":TunnelService.active?"● Connecting…":"● Disconnected");
                 heroState.setTextColor(TunnelService.verified?theme.positive:TunnelService.active?theme.warning:theme.muted);
+                boolean connecting=TunnelService.active&&!TunnelService.verified;
+                if(connecting&&pulse==null){
+                    pulse=android.animation.ObjectAnimator.ofFloat(heroState,"alpha",1f,0.45f);
+                    pulse.setDuration(650);pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+                    pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);pulse.start();
+                }else if(!connecting&&pulse!=null){
+                    pulse.cancel();pulse=null;heroState.setAlpha(1f);
+                }
             }
             if(serverTitle!=null)serverTitle.setText(TunnelService.active?TunnelService.serverName:selectedName());
             if(serverPing!=null){
@@ -1113,7 +1158,7 @@ public final class MainActivity extends Activity {
         Button v=new Button(this);v.setId(View.generateViewId());v.setText(text);v.setTextSize(tv?14:13);
         v.setAllCaps(false);v.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         v.setTextColor(primary?theme.onAccent:theme.text);v.setStateListAnimator(null);
-        v.setBackground(primary?primaryDrawable():focusDrawable());
+        v.setBackground(ripple(primary?primaryDrawable():focusDrawable()));
         v.setPadding(dp(12),dp(8),dp(12),dp(8));v.setMinWidth(0);v.setMinimumWidth(0);v.setMinHeight(dp(44));
         v.setSingleLine(true);v.setEllipsize(TextUtils.TruncateAt.END);v.setFocusable(true);v.setOnClickListener(action);
         boolean vertical=parent.getOrientation()==LinearLayout.VERTICAL;
@@ -1123,7 +1168,7 @@ public final class MainActivity extends Activity {
     private void navRow(LinearLayout parent,int icon,String title,String subtitle,View.OnClickListener action){
         LinearLayout v=new LinearLayout(parent.getContext());v.setOrientation(LinearLayout.HORIZONTAL);
         v.setGravity(Gravity.CENTER_VERTICAL);v.setPadding(dp(4),dp(9),dp(2),dp(9));v.setMinimumHeight(dp(56));
-        v.setBackground(rowDrawable());v.setId(View.generateViewId());v.setFocusable(true);v.setOnClickListener(action);
+        v.setBackground(ripple(rowDrawable()));v.setId(View.generateViewId());v.setFocusable(true);v.setOnClickListener(action);
         ImageView image=iconView(icon);v.addView(image,new LinearLayout.LayoutParams(dp(30),dp(30)));
         LinearLayout text=new LinearLayout(this);text.setOrientation(LinearLayout.VERTICAL);text.setPadding(dp(10),0,dp(6),0);
         label(text,title,15,theme.text,true);if(!subtitle.isEmpty())label(text,subtitle,12,theme.muted,false);
@@ -1135,7 +1180,7 @@ public final class MainActivity extends Activity {
     private void toggleRow(LinearLayout parent,int icon,String title,String subtitle,boolean checked,View.OnClickListener action){
         LinearLayout v=new LinearLayout(parent.getContext());v.setOrientation(LinearLayout.HORIZONTAL);
         v.setGravity(Gravity.CENTER_VERTICAL);v.setPadding(dp(4),dp(8),dp(2),dp(8));v.setMinimumHeight(dp(60));
-        v.setBackground(rowDrawable());v.setId(View.generateViewId());v.setFocusable(true);
+        v.setBackground(ripple(rowDrawable()));v.setId(View.generateViewId());v.setFocusable(true);
         v.addView(iconView(icon),new LinearLayout.LayoutParams(dp(30),dp(30)));
         LinearLayout text=new LinearLayout(this);text.setOrientation(LinearLayout.VERTICAL);text.setPadding(dp(10),0,dp(8),0);
         label(text,title,15,theme.text,true);
@@ -1155,7 +1200,7 @@ public final class MainActivity extends Activity {
         LinearLayout v=new LinearLayout(parent.getContext());v.setOrientation(LinearLayout.HORIZONTAL);
         v.setGravity(Gravity.CENTER_VERTICAL);v.setPadding(dp(12),dp(10),dp(12),dp(10));v.setMinimumHeight(dp(58));
         GradientDrawable d=shape(selected?mix(theme.card,theme.accent,0.14f):theme.card,selected?accentBorder():theme.border);
-        v.setBackground(d);v.setId(View.generateViewId());v.setFocusable(action!=null);v.setClickable(action!=null);
+        v.setBackground(ripple(d));v.setId(View.generateViewId());v.setFocusable(action!=null);v.setClickable(action!=null);
         if(action!=null)v.setOnClickListener(action);
         v.addView(iconView(icon),new LinearLayout.LayoutParams(dp(30),dp(30)));
         LinearLayout text=new LinearLayout(this);text.setOrientation(LinearLayout.VERTICAL);text.setPadding(dp(12),0,dp(6),0);
@@ -1182,6 +1227,9 @@ public final class MainActivity extends Activity {
     private ImageView iconView(int resource){
         ImageView v=new ImageView(this);v.setImageResource(resource);v.setColorFilter(theme.accent);
         v.setScaleType(ImageView.ScaleType.FIT_CENTER);return v;
+    }
+    private Drawable ripple(Drawable base){
+        return new RippleDrawable(ColorStateList.valueOf(withAlpha(theme.accent,0x33)),base,null);
     }
     private GradientDrawable shape(int color,int border){
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(14));d.setStroke(dp(1),border);return d;

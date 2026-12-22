@@ -1,5 +1,6 @@
 package com.snitunnel.app;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -51,6 +52,32 @@ public class LaunchTest {
             android.widget.Switch after = switchNear(activity.getWindow().getDecorView(), "Show in the bottom bar");
             assertNotNull(after);
             assertFalse("the switch must show the saved state", after.isChecked());
+        }
+    }
+
+    @Test public void connectActionReflectsTunnelState() {
+        try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class)) {
+            MainActivity activity = controller.setup().get();
+            try {
+                View connect = findText(activity.getWindow().getDecorView(), "Connect");
+                assertNotNull("Connect action exists", connect);
+                TunnelService.active = true;
+                TunnelService.verified = true;
+                // The status tick reposts itself every second, so advance the clock once.
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1));
+                assertEquals("Disconnect", ((android.widget.Button) connect).getText().toString());
+            } finally {
+                TunnelService.active = false;
+                TunnelService.verified = false;
+            }
+        }
+    }
+
+    @Test public void usageScreenRendersTheChart() {
+        try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class)) {
+            MainActivity activity = controller.setup().get();
+            clickTab(activity, "Usage");
+            assertTrue(containsText(activity.getWindow().getDecorView(), "DAILY TRAFFIC"));
         }
     }
 

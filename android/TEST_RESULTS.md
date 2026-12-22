@@ -1,3 +1,13 @@
+# Android 1.1.5 validation — 2026-12-22
+
+- New Robolectric tests: the Connect action reads Disconnect when the tunnel
+  is active and verified, and the Usage screen renders its animated chart.
+- 50 JVM tests per flavor pass; lint and signed release assembly pass.
+- Animations are property animations on standard views (screen entrance,
+  ripple backgrounds, state-chip pulse, tab icon scale, chart growth) and are
+  cancelled when their views are detached.
+- versionCode 13. No Xray core change.
+
 # Android 1.1.4 validation — 2026-12-22
 
 - Id repair: `ProfileDuplicatesTest` verifies that shared local ids are made
