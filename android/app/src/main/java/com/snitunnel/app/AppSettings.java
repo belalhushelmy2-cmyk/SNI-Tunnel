@@ -13,7 +13,7 @@ import java.util.UUID;
 final class AppSettings {
     static final String MODE_VPN="vpn", MODE_PROXY="proxy";
     static final String AUTO_OFF="off", AUTO_ALL="all", AUTO_FAVORITES="favorites";
-    static final String DNS_DOH="doh", DNS_DOT="dot", DNS_DOQ="doq", DNS_UDP="udp";
+    static final String DNS_DOH="doh", DNS_DOQ="doq", DNS_UDP="udp";
     static final String ROUTING_ALL="all", ROUTING_ALLOWED="allowed", ROUTING_DISALLOWED="disallowed";
     static final String SHARE_PROXY="proxy", SHARE_ROOT="root", SHARE_SHIZUKU="shizuku";
     static final String THEME_SYSTEM="system", THEME_LIGHT="light", THEME_DARK="dark";
@@ -89,7 +89,7 @@ final class AppSettings {
     void batterySaver(boolean v) { put("batterySaver", v); }
 
     // --- DNS ------------------------------------------------------------------
-    String dnsType() { return pick("dnsType", DNS_DOH, DNS_DOH, DNS_DOT, DNS_DOQ, DNS_UDP); }
+    String dnsType() { return pick("dnsType", DNS_DOH, DNS_DOH, DNS_DOQ, DNS_UDP); }
     void dnsType(String v) { put("dnsType", v); }
     String dnsServer() {
         String value = prefs.getString("dnsServer", "1.1.1.1").trim();

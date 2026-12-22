@@ -682,8 +682,8 @@ public final class MainActivity extends Activity {
     private void dnsScreen(){
         section("REMOTE DNS TYPE");
         LinearLayout grid=card();
-        String[][] types={{"DoH","Over HTTPS. Most compatible."},{"DoT","TLS on port 853."},{"DoQ","QUIC. Low latency."},{"UDP","Unencrypted. Fastest."}};
-        String[] keys={AppSettings.DNS_DOH,AppSettings.DNS_DOT,AppSettings.DNS_DOQ,AppSettings.DNS_UDP};
+        String[][] types={{"DoH","Over HTTPS. Most compatible."},{"DoQ","QUIC. Low latency."},{"UDP","Unencrypted. Fastest."}};
+        String[] keys={AppSettings.DNS_DOH,AppSettings.DNS_DOQ,AppSettings.DNS_UDP};
         for(int n=0;n<types.length;n++){
             final String key=keys[n];
             selectCard(grid,R.drawable.ic_nav_settings,types[n][0],types[n][1],key.equals(settings.dnsType()),v->{settings.dnsType(key);render();});

@@ -180,7 +180,7 @@ public final class TunnelService extends VpnService {
     }
     /** Starts the core and verifies transport. A TLS failure is retried with the
      * certificate name, then ClientHello fragmentation, then TLS 1.2. A selected
-     * DoT/DoQ/UDP transport that the tunnel cannot carry falls back to DoH and
+     * DoQ/UDP transport that the tunnel cannot carry falls back to DoH and
      * saves that choice, so recovery and the next connect use it. */
     private void startCoreWithRepair()throws Exception{
         startCore();

@@ -120,9 +120,9 @@ public final class Profile {
         // The dns outbound either forwards the wire query (direct) or answers it
         // through Xray's own DNS client (hijack) when a remote DNS type is chosen.
         String dnsType=options.dnsType==null?"tcp":options.dnsType;
-        boolean hijack="doh".equals(dnsType)||"doq".equals(dnsType)||"dot".equals(dnsType);
+        boolean hijack="doh".equals(dnsType)||"doq".equals(dnsType);
         // UDP is a first-class remote DNS mode: it must traverse the tunnel like
-        // DoH/DoT/DoQ, not bypass it with a direct rule.
+        // DoH/DoQ/UDP, not bypass it with a direct rule.
         boolean proxiedUdp="udp".equals(dnsType);
         JSONObject dnsSettings=new JSONObject().put("rewriteNetwork","udp".equals(dnsType)?"udp":"tcp");
         JSONArray dnsRules=new JSONArray();
@@ -159,7 +159,6 @@ public final class Profile {
     private static String dnsServerEntry(String type,String server){
         String host=server.trim().isEmpty()?"1.1.1.1":server.trim();
         if("doq".equals(type))return "quic+local://"+host;
-        if("dot".equals(type))return "tcp://"+host+":853"; // core has no DoT client; TCP:853 fallback
         if("udp".equals(type))return "udp://"+host+":53";
         switch(host){
             case "1.1.1.1":return "https://cloudflare-dns.com/dns-query";

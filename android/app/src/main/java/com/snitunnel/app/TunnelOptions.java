@@ -10,7 +10,7 @@ import java.util.Set;
      * one does not work through the tunnel. */
 final class TunnelOptions {
     final String mode, autoSelect, dnsServer, dnsBootstrap, perAppMode, shareMethod;
-    String dnsType; // active transport; may fall back from DoT/DoQ/UDP to DoH
+    String dnsType; // active transport; may fall back from DoQ/UDP to DoH
     boolean tlsFragment; // session-only: an automatic TLS repair may enable it without saving it
     final boolean adBlock, blockQuic, gaming, doubleVpn, ipv6, bypassPrivate;
     final boolean allowUpstream, shareVpnHotspot, proxyAuth, shareLan;

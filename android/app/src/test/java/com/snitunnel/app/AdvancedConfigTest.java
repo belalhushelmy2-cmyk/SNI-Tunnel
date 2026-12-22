@@ -88,8 +88,6 @@ public class AdvancedConfigTest {
         JSONObject doq = new Profile(server()).config(1080, options(AppSettings.DNS_DOQ));
         assertEquals("quic+local://1.1.1.1", doq.getJSONObject("dns").getJSONArray("servers").getString(0));
 
-        JSONObject dot = new Profile(server()).config(1080, options(AppSettings.DNS_DOT));
-        assertEquals("tcp://1.1.1.1:853", dot.getJSONObject("dns").getJSONArray("servers").getString(0));
     }
 
     @Test public void adBlockSparesMediaAndLoginCdns() throws Exception {
@@ -174,7 +172,7 @@ public class AdvancedConfigTest {
     @Test public void generatedConfigsPassXrayValidation() throws Exception {
         String binary = System.getenv("XRAY_TEST_BINARY");
         if (binary == null || binary.isEmpty()) return;
-        for (String dns : new String[]{AppSettings.DNS_DOH, AppSettings.DNS_DOT, AppSettings.DNS_DOQ, AppSettings.DNS_UDP}) {
+        for (String dns : new String[]{AppSettings.DNS_DOH, AppSettings.DNS_DOQ, AppSettings.DNS_UDP}) {
             File file = Files.createTempFile("sni-xray-", ".json").toFile();
             Files.write(file.toPath(), new Profile(server()).config(1080, options(dns)).toString().getBytes(StandardCharsets.UTF_8));
             Process process = new ProcessBuilder(binary, "run", "-test", "-config", file.getAbsolutePath())
