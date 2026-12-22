@@ -28,7 +28,10 @@ public final class Profile {
         value.optString("scy", "auto");
         if (!value.has("localId")) value.put("localId", UUID.randomUUID().toString());
     }
-    public String name() { return value.optString("ps", value.optString("add")); }
+    public String name() {
+        String name = value.optString("ps", "").trim();
+        return name.isEmpty() ? value.optString("add") : name;
+    }
     public String id() { return value.optString("localId"); }
     public static List<Profile> parse(String raw) throws Exception {
         raw = raw.trim();

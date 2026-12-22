@@ -1,3 +1,13 @@
+# Android 1.1.4 validation — 2026-12-22
+
+- Id repair: `ProfileDuplicatesTest` verifies that shared local ids are made
+  unique on load, the first entry (and the selection) keeps its id, and a
+  second pass reports no change.
+- Blank names fall back to the address; duplicate detection and first-order
+  preservation remain covered.
+- 48 JVM tests per flavor pass; lint and signed release assembly pass.
+- versionCode 12. No Xray core change.
+
 # Android 1.1.3 validation — 2026-12-22
 
 - Live end-to-end test with the pinned Xray 26.10.21 and a real VMess profile:

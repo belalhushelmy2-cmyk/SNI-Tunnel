@@ -1,4 +1,8 @@
-# SNI Tunnel for Android and Android TV 1.1.3
+# SNI Tunnel for Android and Android TV 1.1.4
+
+1.1.4 repairs shared local ids that made every copy of a server look selected,
+falls back to the address for blank names, and shows the duplicate-cleanup
+action above the list.
 
 1.1.3 fixes WebSocket+TLS connections (ALPN is limited to `http/1.1` for WS),
 adds an automatic certificate-name repair and a bounded TLS repair ladder, and

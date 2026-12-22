@@ -28,6 +28,21 @@ public class ProfileDuplicatesTest {
         assertFalse(ProfileDuplicates.same(profile("A", "server.example", "one"), profile("A", "other.example", "one")));
     }
 
+    @Test public void blankNameFallsBackToTheAddress() throws Exception {
+        assertEquals("server.example", profile("", "server.example", "x").name());
+        assertEquals("Named", profile("Named", "server.example", "x").name());
+    }
+
+    @Test public void sharedLocalIdsAreMadeUniqueKeepingTheFirst() throws Exception {
+        Profile first = profile("A", "server.example", "shared");
+        Profile second = profile("B", "server.example", "shared");
+        List<Profile> input = Arrays.asList(first, second);
+        assertTrue(ProfileDuplicates.ensureUniqueIds(input));
+        assertEquals("shared", first.id());
+        assertFalse(first.id().equals(second.id()));
+        assertFalse(ProfileDuplicates.ensureUniqueIds(input)); // already unique
+    }
+
     @Test public void uniqueKeepsFirstOccurrenceOrder() throws Exception {
         List<Profile> input = Arrays.asList(
                 profile("first", "server.example", "1"),

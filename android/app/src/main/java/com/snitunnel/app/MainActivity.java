@@ -364,10 +364,10 @@ public final class MainActivity extends Activity {
         LinearLayout filters=row(content);
         button(filters,"Favorites only",v->{favoritesOnly=!favoritesOnly;serverRows();},false).setSelected(favoritesOnly);
         button(filters,"SNI profiles",v->go(S_SNI),false);
-        serverList=new LinearLayout(this);serverList.setOrientation(LinearLayout.VERTICAL);content.addView(serverList);
-        serverRows();
         int duplicates=duplicateCount();
         if(duplicates>0)button(content,"Remove "+duplicates+" duplicate server(s)",v->removeDuplicates(),false);
+        serverList=new LinearLayout(this);serverList.setOrientation(LinearLayout.VERTICAL);content.addView(serverList);
+        serverRows();
     }
     private int duplicateCount(){return profiles.size()-ProfileDuplicates.unique(profiles).size();}
     private void removeDuplicates(){
@@ -987,7 +987,13 @@ public final class MainActivity extends Activity {
     private void connect(){startForegroundService(new Intent(this,TunnelService.class).setAction("CONNECT"));}
     private void stop(){if(TunnelService.active)startService(new Intent(this,TunnelService.class).setAction("STOP"));}
     private void verify(){if(!TunnelService.active){message("Connect first.");return;}TunnelService.verifyRequested=true;message("Traffic verification requested.");}
-    private void load(){try{profiles=store.load();readable=true;}catch(Exception e){readable=false;Events.add("Encrypted profile load failed; existing data retained");}}
+    private void load(){
+        try{
+            profiles=store.load();readable=true;
+            // Repair ids shared by old imports so exactly one card is selected.
+            if(ProfileDuplicates.ensureUniqueIds(profiles))store.save(profiles);
+        }catch(Exception e){readable=false;Events.add("Encrypted profile load failed; existing data retained");}
+    }
     private String selectedName(){try{return store.current().name();}catch(Exception e){return "No server selected";}}
     private String selectedId(){try{return store.current().id();}catch(Exception e){return "";}}
     private void importText(String raw){

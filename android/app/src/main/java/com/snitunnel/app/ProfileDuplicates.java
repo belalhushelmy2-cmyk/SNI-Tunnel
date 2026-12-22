@@ -15,6 +15,21 @@ final class ProfileDuplicates {
         return true;
     }
 
+    /** Old imports could reuse a local id, which made every copy look selected.
+     * Keeps the first id (and the selection it carries) and reassigns the rest. */
+    static boolean ensureUniqueIds(List<Profile> profiles) throws Exception {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        boolean changed = false;
+        for (Profile p : profiles) {
+            if (seen.add(p.id())) continue;
+            String id = java.util.UUID.randomUUID().toString();
+            p.value.put("localId", id);
+            seen.add(id);
+            changed = true;
+        }
+        return changed;
+    }
+
     static List<Profile> unique(List<Profile> profiles) {
         List<Profile> result = new ArrayList<>();
         for (Profile p : profiles) {
