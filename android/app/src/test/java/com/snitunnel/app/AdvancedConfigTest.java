@@ -139,8 +139,12 @@ public class AdvancedConfigTest {
             if ("28".equals(dnsRules.getJSONObject(n).optString("qType"))
                     && "return".equals(dnsRules.getJSONObject(n).optString("action"))) aaaaSuppressed = true;
         assertTrue("AAAA must be answered empty while IPv6 is off", aaaaSuppressed);
+        // The core's own dials must also prefer IPv4 while IPv6 is off.
+        assertEquals("UseIPv4", blocked.getJSONObject("dns").optString("queryStrategy"));
         // Enabled (and the legacy path) tunnels IPv6 instead of blocking it.
-        assertFalse(new Profile(server()).config(1080, options(AppSettings.DNS_DOH)).toString().contains("::/0"));
+        JSONObject on = new Profile(server()).config(1080, options(AppSettings.DNS_DOH));
+        assertFalse(on.toString().contains("::/0"));
+        assertFalse(on.getJSONObject("dns").has("queryStrategy"));
         assertFalse(new Profile(server()).config(1080).toString().contains("::/0"));
     }
 

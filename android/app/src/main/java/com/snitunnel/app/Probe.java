@@ -25,7 +25,10 @@ final class Probe {
         java.util.concurrent.ScheduledFuture<?> deadline=timer.schedule(()->{try{socket.close();}catch(Exception ignored){}},timeout,java.util.concurrent.TimeUnit.SECONDS);
         try {
             socket.connect(new InetSocketAddress("127.0.0.1",port),timeout*1000);socket.setSoTimeout(timeout*1000);
-            handshake(socket,host,443);
+            // Probe the IPv4 address explicitly: with IPv6 enabled the core may
+            // try an AAAA first and stall the whole connect if IPv6 is broken on
+            // the phone path. TLS still uses the name for SNI and the Host header.
+            handshake(socket,ipv4(host),443);
             SSLSocket tls=(SSLSocket)((SSLSocketFactory)SSLSocketFactory.getDefault()).createSocket(socket,host,443,true);
             try {
                 tls.setSoTimeout(timeout*1000);
@@ -39,12 +42,21 @@ final class Probe {
             } finally { tls.close(); }
         } finally { deadline.cancel(false);socket.close(); }
     }
+    /** The first IPv4 address for a name, or the name itself when unavailable. */
+    private static String ipv4(String host) {
+        try {
+            for(java.net.InetAddress address:java.net.InetAddress.getAllByName(host)){
+                if(address instanceof java.net.Inet4Address)return address.getHostAddress();
+            }
+        }catch(Exception ignored){}
+        return host;
+    }
     /** The public IPv4 seen by the server when traffic goes through the tunnel. */
     static String exitIp(int port,int timeout) throws Exception {
         try(Socket socket=new Socket()){
             socket.connect(new InetSocketAddress("127.0.0.1",port),timeout*1000);
             socket.setSoTimeout(timeout*1000);
-            handshake(socket,"api.ipify.org",443);
+            handshake(socket,ipv4("api.ipify.org"),443);
             return publicIp(socket,timeout);
         }
     }

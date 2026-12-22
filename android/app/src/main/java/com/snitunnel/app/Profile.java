@@ -153,7 +153,12 @@ public final class Profile {
         JSONObject config=new JSONObject().put("log",new JSONObject().put("loglevel","warning"))
             .put("inbounds",inbounds).put("outbounds",outbounds)
             .put("routing",new JSONObject().put("rules",rules));
-        if(hijack||proxiedUdp)config.put("dns",new JSONObject().put("servers",new JSONArray().put(dnsServerEntry(dnsType,options.dnsServer))));
+        if(hijack||proxiedUdp){
+            JSONObject dnsConfig=new JSONObject().put("servers",new JSONArray().put(dnsServerEntry(dnsType,options.dnsServer)));
+            // While IPv6 is off, the core's own dials must not prefer AAAA either.
+            if(!options.ipv6)dnsConfig.put("queryStrategy","UseIPv4");
+            config.put("dns",dnsConfig);
+        }
         return config;
     }
     private static String dnsServerEntry(String type,String server){
