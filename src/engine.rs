@@ -668,7 +668,7 @@ impl Core {
             None,
         );
 
-        match netcheck::proxied_get(http_port, TEST_URL, Duration::from_secs(25)).await {
+        match netcheck::proxied_get(http_port, TEST_URL, Duration::from_secs(15)).await {
             Ok(r) if r.status == 200 => {
                 let ip = if r.body.is_empty() {
                     None
