@@ -1,3 +1,14 @@
+# Android 1.1.6 validation — 2026-12-22
+
+- New config test: with IPv6 disabled the generated routing contains a ::/0
+  blackhole rule and a block outbound; with it enabled (and on the legacy
+  config path) no ::/0 rule is emitted. The VPN builder always adds the IPv6
+  address and route so Android cannot leak IPv6 around the tunnel.
+- Routing check compares `Probe.exitIp` (through the local SOCKS) with
+  `Probe.directIp` (outside the VPN) and reports the verdict.
+- 52 JVM tests per flavor pass; lint and signed release assembly pass.
+- versionCode 14. No Xray core change.
+
 # Android 1.1.5 validation — 2026-12-22
 
 - New Robolectric tests: the Connect action reads Disconnect when the tunnel

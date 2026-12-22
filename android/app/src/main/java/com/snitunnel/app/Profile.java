@@ -129,13 +129,16 @@ public final class Profile {
         outbounds.put(dns);
         JSONObject rule = new JSONObject().put("type","field").put("network","udp").put("port","53").put("outboundTag","dns-tcp");
         JSONArray rules=new JSONArray().put(rule);
-        if(options.blockQuic||options.adBlock){
+        if(options.blockQuic||options.adBlock||!options.ipv6){
             if(options.blockQuic)rules.put(new JSONObject().put("type","field").put("network","udp").put("port","443").put("outboundTag","block"));
             if(options.adBlock){
                 JSONArray domains=new JSONArray();
                 for(String domain:TunnelOptions.adDomains())domains.put("domain:"+domain);
                 rules.put(new JSONObject().put("type","field").put("domain",domains).put("outboundTag","block"));
             }
+            // IPv6 is captured by the VPN so it cannot leak; the option decides
+            // whether it is tunneled (on) or blackholed (off).
+            if(!options.ipv6)rules.put(new JSONObject().put("type","field").put("ip",new JSONArray().put("::/0")).put("outboundTag","block"));
             outbounds.put(new JSONObject().put("tag","block").put("protocol","blackhole")
                 .put("settings",new JSONObject().put("response",new JSONObject().put("type","none"))));
         }

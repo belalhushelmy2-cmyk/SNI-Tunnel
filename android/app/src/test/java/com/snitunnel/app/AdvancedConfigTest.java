@@ -108,6 +108,25 @@ public class AdvancedConfigTest {
         assertTrue(new Profile(data).config(1080).getJSONArray("outbounds").getJSONObject(0).has("mux"));
     }
 
+    @Test public void ipv6IsBlockedWhenTheOptionIsOff() throws Exception {
+        TunnelOptions off = new TunnelOptions(AppSettings.MODE_VPN, AppSettings.AUTO_OFF,
+                false, false, false, false, false, "", AppSettings.DNS_DOH, "1.1.1.1", "1.1.1.1",
+                AppSettings.ROUTING_ALL, new LinkedHashSet<>(), new LinkedHashSet<>(),
+                false, true, false, true, 8181, AppSettings.SHARE_PROXY, false, "sni", "", false);
+        JSONObject blocked = new Profile(server()).config(1080, off);
+        boolean ipv6Rule = false;
+        JSONArray rules = blocked.getJSONObject("routing").getJSONArray("rules");
+        for (int n = 0; n < rules.length(); n++) {
+            JSONArray ips = rules.getJSONObject(n).optJSONArray("ip");
+            if (ips != null && ips.toString().contains("::/0")) ipv6Rule = true;
+        }
+        assertTrue("IPv6 must be blackholed when disabled, not leaked", ipv6Rule);
+        assertEquals("blackhole", findOutbound(blocked, "block").getString("protocol"));
+        // Enabled (and the legacy path) tunnels IPv6 instead of blocking it.
+        assertFalse(new Profile(server()).config(1080, options(AppSettings.DNS_DOH)).toString().contains("::/0"));
+        assertFalse(new Profile(server()).config(1080).toString().contains("::/0"));
+    }
+
     @Test public void publicRoutesExcludePrivateAndLoopback() throws Exception {
         String[] routes = TunnelOptions.publicRoutes();
         for (String address : new String[]{"10.0.0.1", "127.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.1.1", "0.1.2.3"}) {

@@ -28,6 +28,7 @@ public final class TunnelService extends VpnService {
     public static volatile boolean active=false,verified=false,verifyRequested=false,batteryPaused=false;
     public static volatile long latency=-1,uploaded=0,downloaded=0,uploadRate=0,downloadRate=0,connectedAt=0;
     public static volatile String serverName="No active server";
+    public static volatile int localPort=0;
     private final TrafficMeter trafficMeter=new TrafficMeter();
     private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
     private UsageStore usage;
@@ -131,13 +132,17 @@ public final class TunnelService extends VpnService {
         try{
             profile=settings.apply(new ProfileStore(this).current());serverName=profile.name();
             try(ServerSocket reserve=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"))){port=reserve.getLocalPort();}
+            localPort=port;
             update("Verifying server forwarding before enabling VPN…");foreground();
             startCoreWithRepair();
             if(stopping){finish("Disconnected");return;}
             if(!options.isProxyOnly()){
                 Builder builder=new Builder().setSession("SNI Tunnel").setMtu(options.gaming?1280:1500)
                     .addAddress("198.18.0.1",30);
-                if(options.ipv6)builder.addAddress("fd00:198:18::1",126).addRoute("::",0);
+                // Always capture IPv6. With the IPv6 option off, Xray blocks it
+                // (blackhole ::/0) instead of letting Android send it outside
+                // the VPN, which would leak traffic around the tunnel.
+                builder.addAddress("fd00:198:18::1",126).addRoute("::",0);
                 if(options.bypassPrivate){
                     String[] routes=TunnelOptions.publicRoutes();
                     for(int n=0;n<routes.length;n+=2)builder.addRoute(routes[n],Integer.parseInt(routes[n+1]));
@@ -317,7 +322,7 @@ public final class TunnelService extends VpnService {
             stopDatapath();
             if(tun!=null){try{tun.close();}catch(IOException ignored){}tun=null;}
             if(config!=null)config.delete();new File(getFilesDir(),"active-tunnel.yml").delete();
-            active=false;latency=-1;connectedAt=0;uploaded=0;downloaded=0;uploadRate=downloadRate=0;verifyRequested=false;
+            active=false;latency=-1;connectedAt=0;uploaded=0;downloaded=0;uploadRate=downloadRate=0;verifyRequested=false;localPort=0;
             trafficMeter.reset(android.os.SystemClock.elapsedRealtime());
             unregisterScreenReceiver();
             if(!status.equals(message))update(message);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();

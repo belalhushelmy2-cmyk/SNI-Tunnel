@@ -58,7 +58,7 @@ final class TunnelOptions {
         TunnelOptions options = defaults();
         return new TunnelOptions(options.mode, options.autoSelect, false, false, false, false,
                 false, "", "tcp", options.dnsServer, options.dnsBootstrap, options.perAppMode,
-                options.allowedApps, options.disallowedApps, options.ipv6, options.bypassPrivate,
+                options.allowedApps, options.disallowedApps, true, options.bypassPrivate,
                 options.allowUpstream, options.shareVpnHotspot, options.proxyPort, options.shareMethod,
                 options.proxyAuth, options.proxyUser, options.proxyPassword, options.shareLan);
     }

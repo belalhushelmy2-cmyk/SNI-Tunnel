@@ -1,5 +1,8 @@
-# SNI Tunnel for Android and Android TV 1.1.5
+# SNI Tunnel for Android and Android TV 1.1.6
 
+1.1.6 always captures IPv6 (tunneled when enabled, blackholed when disabled)
+so it cannot bypass the VPN, and adds Diagnostics → Routing check, which
+compares the exit address through the tunnel with the phone's direct address.
 1.1.5 adds animated screen transitions, touch ripples, a connecting progress
 bar and pulsing state chip, animated tab icons and usage chart, and clearer
 Connect / Connecting… / Disconnect states. 1.1.4 repairs shared local ids that made every copy of a server look selected,

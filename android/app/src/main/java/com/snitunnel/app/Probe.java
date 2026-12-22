@@ -39,6 +39,44 @@ final class Probe {
             } finally { tls.close(); }
         } finally { deadline.cancel(false);socket.close(); }
     }
+    /** The public IPv4 seen by the server when traffic goes through the tunnel. */
+    static String exitIp(int port,int timeout) throws Exception {
+        try(Socket socket=new Socket()){
+            socket.connect(new InetSocketAddress("127.0.0.1",port),timeout*1000);
+            socket.setSoTimeout(timeout*1000);
+            handshake(socket,"api.ipify.org",443);
+            return publicIp(socket,timeout);
+        }
+    }
+    /** The public IPv4 seen without the tunnel (the app itself is excluded from the VPN). */
+    static String directIp(int timeout) throws Exception {
+        try(Socket socket=new Socket()){
+            socket.connect(new InetSocketAddress("api.ipify.org",443),timeout*1000);
+            socket.setSoTimeout(timeout*1000);
+            return publicIp(socket,timeout);
+        }
+    }
+    private static String publicIp(Socket socket,int timeout) throws Exception {
+        SSLSocket tls=(SSLSocket)((SSLSocketFactory)SSLSocketFactory.getDefault()).createSocket(socket,"api.ipify.org",443,true);
+        try{
+            tls.setSoTimeout(timeout*1000);
+            SSLParameters params=tls.getSSLParameters();params.setEndpointIdentificationAlgorithm("HTTPS");tls.setSSLParameters(params);
+            tls.startHandshake();
+            tls.getOutputStream().write(("GET / HTTP/1.1\r\nHost: api.ipify.org\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            tls.getOutputStream().flush();
+            java.io.InputStream input=tls.getInputStream();
+            java.io.ByteArrayOutputStream all=new java.io.ByteArrayOutputStream();
+            byte[] buffer=new byte[1024];int n;
+            while((n=input.read(buffer))!=-1){all.write(buffer,0,n);if(all.size()>8192)break;}
+            String response=new String(all.toByteArray(),StandardCharsets.US_ASCII);
+            if(!response.contains(" 200 "))throw new Exception("Address provider refused request");
+            // Chunk framing may be mixed in, so take the first IPv4 literal.
+            java.util.regex.Matcher ip=java.util.regex.Pattern.compile("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b").matcher(response.substring(Math.min(response.length(),response.indexOf("\r\n\r\n")+4)));
+            if(!ip.find())throw new Exception("Address provider returned no IPv4 address");
+            return ip.group();
+        }finally{tls.close();}
+    }
+
     /** Exercise the same SOCKS UDP -> tunneled TCP DNS route used by app DNS. */
     static void verifyDns(int port,int timeout) throws Exception {
         try(Socket control=new Socket();java.net.DatagramSocket udp=new java.net.DatagramSocket(new InetSocketAddress("127.0.0.1",0))) {

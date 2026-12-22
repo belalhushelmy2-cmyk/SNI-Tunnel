@@ -48,7 +48,7 @@ public final class MainActivity extends Activity {
     private List<Profile> profiles=new ArrayList<>();
     private LinearLayout root,content,topBar,sidebar,bottomBar,serverList;
     private ScrollView scroll;
-    private TextView title,subtitle,statusText,connectAction,serverTitle,downValue,upValue,sessionValue,latencyValue,feedback,usageTotal,heroState,serverPing,lastEventText;
+    private TextView title,subtitle,statusText,connectAction,serverTitle,downValue,upValue,sessionValue,latencyValue,feedback,usageTotal,heroState,serverPing,lastEventText,exitIpText,directIpText,routingVerdict;
     private EditText search,importBox,dnsServerBox,bootstrapBox,hostBox,portBox,userBox,passBox;
     private boolean tv,readable=true,sortLatency,favoritesOnly;
     private ConnectivityManager.NetworkCallback hotspotCallback;
@@ -169,6 +169,7 @@ public final class MainActivity extends Activity {
         if(pulse!=null){pulse.cancel();pulse=null;}
         statusText=null;connectAction=null;serverTitle=null;downValue=null;upValue=null;sessionValue=null;
         latencyValue=null;feedback=null;usageTotal=null;heroState=null;serverPing=null;lastEventText=null;
+        exitIpText=null;directIpText=null;routingVerdict=null;
         connectProgress=null;dnsServerBox=null;bootstrapBox=null;hostBox=null;
         portBox=null;userBox=null;passBox=null;serverList=null;search=null;importBox=null;settingsCards.clear();
         content.removeAllViews();topBar.removeAllViews();if(sidebar!=null)sidebar.removeAllViews();
@@ -845,6 +846,13 @@ public final class MainActivity extends Activity {
     private void diagnosticsScreen(){
         LinearLayout summary=card();label(summary,"LIVE CONNECTION",10,theme.accent,true);
         statusText=label(summary,TunnelService.status,15,theme.text,true);
+        LinearLayout routing=card();
+        label(routing,"ROUTING CHECK",10,theme.accent,true);
+        label(routing,"Compares the public address seen through the tunnel with this phone's direct address.",12,theme.muted,false);
+        exitIpText=label(routing,"Through tunnel: not checked",13,theme.text,false);
+        directIpText=label(routing,"Direct: not checked",13,theme.muted,false);
+        routingVerdict=label(routing,"",13,theme.muted,true);
+        button(routing,"Check routing",v->checkRouting(),true);
         button(content,"Test selected server TCP",v->{
             try{test(settings.apply(store.current()));}catch(Exception e){message("Select a server first.");}
         },false);
@@ -852,6 +860,27 @@ public final class MainActivity extends Activity {
         button(content,"Reconnect now",v->prepare(true),false);
         button(content,"Open Activity",v->go(S_ACTIVITY),false);
         label(content,"If TLS fails with a custom SNI, check the certificate verification name or a trusted leaf certificate pin in Configs → Edit. Proxy verification requires HTTPS plus a tunneled DNS answer. It does not certify every app route. Activity separates TLS, DNS and packet-forwarder failures.",13,theme.muted,false);
+    }
+    /** Measures the public address through the tunnel and directly, then compares them. */
+    private void checkRouting(){
+        if(!TunnelService.active){message("Connect first.");return;}
+        routingVerdict.setText("Checking…");routingVerdict.setTextColor(theme.muted);
+        int port=TunnelService.localPort;
+        new Thread(()->{
+            String direct=null,exit=null;
+            try{direct=Probe.directIp(settings.timeout());}catch(Exception ignored){}
+            try{exit=port>0?Probe.exitIp(port,settings.timeout()):null;}catch(Exception ignored){}
+            final String d=direct,x=exit;
+            handler.post(()->{
+                if(directIpText==null)return;
+                directIpText.setText("Direct (this phone): "+(d==null?"unavailable":d));
+                exitIpText.setText("Through tunnel: "+(x==null?"unavailable":x));
+                if(x==null)routingVerdict.setText("Could not measure the tunnel exit.");
+                else if(d!=null&&d.equals(x))routingVerdict.setText("Same address · traffic is NOT going through the tunnel");
+                else routingVerdict.setText("Different addresses · traffic IS going through the tunnel");
+                routingVerdict.setTextColor(x!=null&&(d==null||!d.equals(x))?theme.positive:theme.warning);
+            });
+        },"routing-check").start();
     }
     private void activityScreen(){
         LinearLayout actions=row(content);
