@@ -369,17 +369,27 @@ impl Core {
         // slate instead, but never tear down a session that is actually forwarding.
         let leftover = self.live.is_some() || {
             #[cfg(target_os = "linux")]
-            { self.linux_tunnel.is_some() }
+            {
+                self.linux_tunnel.is_some()
+            }
             #[cfg(not(target_os = "linux"))]
-            { false }
+            {
+                false
+            }
         };
         if leftover {
             if self.last_phase.get().forwarding() {
-                self.logger.info("already connected; ignoring connect request");
+                self.logger
+                    .info("already connected; ignoring connect request");
                 return;
             }
-            self.logger.warn("previous session was not fully torn down; cleaning up before connecting");
-            self.emit(Phase::Disconnecting, "cleaning up the previous session".into(), None);
+            self.logger
+                .warn("previous session was not fully torn down; cleaning up before connecting");
+            self.emit(
+                Phase::Disconnecting,
+                "cleaning up the previous session".into(),
+                None,
+            );
             self.teardown().await;
         }
         if let Err(error) = crate::util::ensure_no_competing_client() {
@@ -858,14 +868,25 @@ impl Core {
         let phase = self.last_phase.get();
         let busy = matches!(
             phase,
-            Phase::Preparing | Phase::Authenticating | Phase::Configuring | Phase::Verifying | Phase::Reconnecting
+            Phase::Preparing
+                | Phase::Authenticating
+                | Phase::Configuring
+                | Phase::Verifying
+                | Phase::Reconnecting
         );
         if !busy {
             self.watchdog_fired = false;
-        } else if !self.watchdog_fired && self.last_progress.get().elapsed() > Duration::from_secs(180) {
+        } else if !self.watchdog_fired
+            && self.last_progress.get().elapsed() > Duration::from_secs(180)
+        {
             self.watchdog_fired = true;
-            self.logger.warn("Connection made no progress for 180 s; stopping it");
-            self.emit(Phase::Disconnecting, "stalled connection; shutting down".into(), None);
+            self.logger
+                .warn("Connection made no progress for 180 s; stopping it");
+            self.emit(
+                Phase::Disconnecting,
+                "stalled connection; shutting down".into(),
+                None,
+            );
             self.teardown().await;
             self.emit(Phase::Error, "Connection attempt stalled and was stopped. Retry, or check Activity for the last stage.".into(), None);
             return;
@@ -1128,7 +1149,11 @@ impl Core {
         }
         #[cfg(target_os = "linux")]
         if let Some(tunnel) = self.linux_tunnel.take() {
-            self.emit(Phase::Disconnecting, "stopping the network helper".into(), None);
+            self.emit(
+                Phase::Disconnecting,
+                "stopping the network helper".into(),
+                None,
+            );
             if let Err(error) = tunnel.stop().await {
                 self.logger.warn(format!("{error:#}"));
                 self.linux_recovery_needed = true;
@@ -1139,7 +1164,11 @@ impl Core {
         }
         #[cfg(target_os = "linux")]
         if !kill_switch && self.linux_recovery_needed {
-            self.emit(Phase::Disconnecting, "releasing network protection".into(), None);
+            self.emit(
+                Phase::Disconnecting,
+                "releasing network protection".into(),
+                None,
+            );
             match crate::linux_tunnel::LinuxTunnel::recover().await {
                 Ok(()) => {
                     self.linux_recovery_needed = false;
@@ -1177,7 +1206,11 @@ impl Core {
             }
         }
         if let Some(live) = self.live.take() {
-            self.emit(Phase::Disconnecting, "stopping the tunnel core".into(), None);
+            self.emit(
+                Phase::Disconnecting,
+                "stopping the tunnel core".into(),
+                None,
+            );
             match live {
                 Live::Proxy(s) => s.stop(&self.logger).await,
                 Live::Tun(mut t) => {
