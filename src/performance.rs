@@ -1,4 +1,5 @@
 //! Bounded local-relay tuning; never changes server, TLS, MUX, DNS or routes.
+//! Relay sockets always disable Nagle; the modes only tune copy buffers.
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -10,9 +11,6 @@ pub enum PerformanceMode {
     MaximumThroughput,
 }
 impl PerformanceMode {
-    pub fn nodelay(self) -> bool {
-        self != Self::Balanced
-    }
     pub fn buffer_size(self) -> usize {
         if self == Self::MaximumThroughput {
             64 * 1024

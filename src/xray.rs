@@ -328,6 +328,14 @@ fn stream_settings(ep: &Endpoint, caps: CoreCaps) -> Value {
         }
         _ => {}
     }
+    // Kernel socket tuning for the server connection (configuration only; the
+    // core binary is unchanged). TCP_NODELAY removes Nagle stalls on small
+    // tunnel writes; TCP Fast Open saves the handshake round trip on Linux.
+    let mut sockopt = json!({ "tcpNoDelay": true });
+    if cfg!(target_os = "linux") {
+        sockopt["tcpFastOpen"] = json!(true);
+    }
+    stream["sockopt"] = sockopt;
     stream
 }
 
@@ -1099,5 +1107,15 @@ mod tests {
         assert_eq!(stream["tlsSettings"]["serverName"], "ea.com");
         assert_eq!(stream["wsSettings"]["host"], "front.example");
         assert_eq!(stream["wsSettings"]["path"], "/ray");
+    }
+
+    #[test]
+    fn server_socket_disables_nagle_and_enables_fast_open_on_linux() {
+        let cfg = build_config(&ep_ws(), &Settings::default(), 1081);
+        let sockopt = &cfg["outbounds"][0]["streamSettings"]["sockopt"];
+        assert_eq!(sockopt["tcpNoDelay"], true);
+        if cfg!(target_os = "linux") {
+            assert_eq!(sockopt["tcpFastOpen"], true);
+        }
     }
 }

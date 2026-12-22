@@ -118,7 +118,9 @@ fn spawn_accept(
             tokio::select! {
                 accepted = listener.accept() => match accepted {
                     Ok((stream, _peer)) => {
-                        if let Err(error) = stream.set_nodelay(mode.nodelay()) {
+                        // Interactive traffic forwards small writes; Nagle
+                        // would add up to 40 ms per round trip.
+                        if let Err(error) = stream.set_nodelay(true) {
                             logger.warn(format!("local proxy socket: {error}"));continue;
                         }
                         let t = traffic.clone();let l = logger.clone();
@@ -228,12 +230,11 @@ async fn socks5_connect(
     upstream: SocketAddr,
     host: &str,
     port: u16,
-    mode: PerformanceMode,
 ) -> Result<TcpStream> {
     let mut s = TcpStream::connect(upstream)
         .await
         .with_context(|| format!("connect to local core at {upstream}"))?;
-    s.set_nodelay(mode.nodelay())?;
+    s.set_nodelay(true)?;
 
     s.write_all(&[0x05, 0x01, 0x00]).await?;
     let mut resp = [0u8; 2];
@@ -349,7 +350,7 @@ async fn handle_socks(
     c.read_exact(&mut p).await?;
     let port = u16::from_be_bytes(p);
 
-    match socks5_connect(upstream, &host, port, mode).await {
+    match socks5_connect(upstream, &host, port).await {
         Ok(up) => {
             c.write_all(&[0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
                 .await?;
@@ -426,7 +427,7 @@ async fn handle_http(
 
     if method.eq_ignore_ascii_case("CONNECT") {
         let (host, port) = split_host_port(&target, 443);
-        let up = socks5_connect(upstream, &host, port, mode).await?;
+        let up = socks5_connect(upstream, &host, port).await?;
         c.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
             .await?;
         relay(c, up, traffic, mode).await;
@@ -450,7 +451,7 @@ async fn handle_http(
         };
 
     let (host, port) = split_host_port(&authority, 80);
-    let mut up = socks5_connect(upstream, &host, port, mode).await?;
+    let mut up = socks5_connect(upstream, &host, port).await?;
 
     let new_first = format!("{method} {origin_path} {version}");
     let new_head = head.replacen(&first_line, &new_first, 1);
