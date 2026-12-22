@@ -1263,6 +1263,9 @@ mod health_tests {
             health_failures: 0,
             health_task: None,
             tun_counter_baseline: None,
+            last_progress: std::cell::Cell::new(Instant::now()),
+            last_phase: std::cell::Cell::new(Phase::Disconnected),
+            watchdog_fired: false,
         }
     }
     #[tokio::test]
