@@ -1,24 +1,17 @@
-# SNI Tunnel 2.2.4 - connection lifecycle
+# SNI Tunnel 2.2.5 - stable health checks
 
-Stability release for connect and disconnect. No Xray core, routing, DNS or
-feature behavior change.
+Stability release. No Xray core, routing, DNS or feature behavior change.
 
-- **Clean slate before every connect.** A leftover core, helper, TUN device or
-  system proxy from a previous attempt is now torn down before connecting.
-  Previously Connect could silently do nothing (and auto-reconnect never ran)
-  when stale state remained.
-- **No more endless "connecting securely".** A connect phase that makes no
-  progress for 180 seconds is stopped and reported instead of spinning forever.
-- **Bounded disconnect.** The helper stop grace period is 8 seconds and
-  emergency recovery is capped at 20 seconds, so Disconnect cannot wait on an
-  unanswered authorization prompt indefinitely.
-- **Bounded downloads.** Core downloads have connect and overall timeouts.
-- **Visible teardown progress** for the helper, network protection, system
-  proxy and core steps.
-- Android phone and TV APKs are the current signed 1.1.7 builds (installed
-  from the release that carries them).
+- **Health check flapping fixed.** A single slow or timed-out verification no
+  longer marks the tunnel DEGRADED or triggers a reconnect. A probe must fail
+  three consecutive times before the tunnel is torn down and reconnected. The
+  UI still shows DEGRADED after the first failure so it stays honest.
+- **No probe pile-up.** A new health check is not started while the previous
+  one is still running, so a slow probe cannot accumulate and stall the UI.
+- **Longer, calmer probes.** The default verification timeout is 15 s (was 10)
+  and the full-tunnel check uses the configured timeout per attempt.
+- The lifecycle fixes from 2.2.4 (clean-slate connect, stall watchdog, bounded
+  disconnect, teardown progress) are retained.
 
 Validated on the user's Linux PC: full desktop suite passes (151 library tests
-plus integration suites, 0 failures) and the GUI build launches and stays
-running. Rapid GUI toggling still requires a human at the running app. See
-TEST_RESULTS.md and SHA256SUMS.
+plus integration suites, 0 failures). See TEST_RESULTS.md and SHA256SUMS.

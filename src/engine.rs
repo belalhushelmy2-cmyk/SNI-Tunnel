@@ -1019,6 +1019,11 @@ impl Core {
             self.retries = 0;
         }
         let changed = crate::network_events::take_changed() || dt > 5.0;
+        // Only start a new health check when the previous one has finished,
+        // so a slow probe cannot pile up and the UI stays responsive.
+        if self.health_task.as_ref().is_some_and(|t| !t.is_finished()) {
+            return;
+        }
         self.check_health(changed && self.last_health.elapsed() > Duration::from_secs(2))
             .await;
     }
@@ -1056,19 +1061,25 @@ impl Core {
                 }
                 self.health_failures = 0;
             } else {
-                self.logger
-                    .warn(format!("Connection health check failed: {result:?}"));
+                // A single failure still marks the tunnel degraded so the UI is
+                // honest, but it does not trigger a teardown or reconnect. Require
+                // three consecutive failures before tearing down, so a slow or
+                // busy network does not flap the connection.
                 self.health_failures += 1;
                 self.full_tunnel = false;
+                self.logger.warn(format!(
+                    "Connection health check failed ({}/3): {result:?}",
+                    self.health_failures
+                ));
                 self.emit(
                     Phase::Degraded,
                     format!(
-                        "Tunnel traffic check failed ({}/2): {result:?}",
+                        "Tunnel traffic check failed ({}/3): {result:?}",
                         self.health_failures
                     ),
                     None,
                 );
-                if self.health_failures >= 2 {
+                if self.health_failures >= 3 {
                     let settings = self.cfg.lock().unwrap().settings.clone();
                     let kill = matches!(self.live, Some(Live::Tun(_))) && settings.kill_switch;
                     self.teardown_with(kill).await;
@@ -1363,6 +1374,7 @@ mod health_tests {
     async fn repeated_outage_respects_reconnect_preference() {
         for auto in [false, true] {
             let mut c = core(auto);
+            complete_probe(&mut c, false).await;
             complete_probe(&mut c, false).await;
             complete_probe(&mut c, false).await;
             assert_eq!(c.reconnect_at.is_some(), auto);

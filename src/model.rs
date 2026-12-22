@@ -301,7 +301,7 @@ impl Default for HealthSettings {
         Self {
             enabled: true,
             interval_secs: 60,
-            timeout_secs: 10,
+            timeout_secs: 15,
             reconnect_attempts: 5,
             notifications: true,
         }
