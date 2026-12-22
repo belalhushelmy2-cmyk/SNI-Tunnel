@@ -226,11 +226,7 @@ async fn relay(
 // SOCKS5 -> upstream SOCKS5 chaining
 // ---------------------------------------------------------------------------
 
-async fn socks5_connect(
-    upstream: SocketAddr,
-    host: &str,
-    port: u16,
-) -> Result<TcpStream> {
+async fn socks5_connect(upstream: SocketAddr, host: &str, port: u16) -> Result<TcpStream> {
     let mut s = TcpStream::connect(upstream)
         .await
         .with_context(|| format!("connect to local core at {upstream}"))?;
