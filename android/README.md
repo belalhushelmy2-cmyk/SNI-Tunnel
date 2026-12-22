@@ -1,6 +1,8 @@
-# SNI Tunnel for Android and Android TV 1.1.2
+# SNI Tunnel for Android and Android TV 1.1.3
 
-1.1.2 makes toggles visibly switch and persist, stops duplicate server imports
+1.1.3 fixes WebSocket+TLS connections (ALPN is limited to `http/1.1` for WS),
+adds an automatic certificate-name repair and a bounded TLS repair ladder, and
+normalizes unknown VMess `scy` values. 1.1.2 makes toggles visibly switch and persist, stops duplicate server imports
 (with a cleanup action for earlier duplicates), shows automatic TCP ping per
 server, and displays a clear Connected / Connecting / Disconnected state with
 the last redacted event. 1.1.1 fixed the 1.1.0 launch crash and added a

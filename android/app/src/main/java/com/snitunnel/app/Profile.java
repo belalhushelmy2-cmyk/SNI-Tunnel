@@ -22,8 +22,10 @@ public final class Profile {
         if (value.optInt("aid",0) != 0) throw new Exception("Legacy alterId must be zero");
         String tls = value.optString("tls", "");
         if (!tls.isEmpty() && !tls.equals("none") && !tls.equals("tls")) throw new Exception("Only standard TLS or plain VMess is supported");
-        String method = value.optString("scy", "auto");
-        if (!java.util.Arrays.asList("auto","aes-128-gcm","chacha20-poly1305","none","zero").contains(method)) throw new Exception("Unsupported VMess encryption");
+        // Providers sometimes put a transport value (e.g. "tls") in scy. It is
+        // kept as received and normalized to "auto" only when building the core
+        // config, so imported links are never silently rewritten.
+        value.optString("scy", "auto");
         if (!value.has("localId")) value.put("localId", UUID.randomUUID().toString());
     }
     public String name() { return value.optString("ps", value.optString("add")); }
@@ -66,7 +68,10 @@ public final class Profile {
     /** Builds the Xray config for one connection. The core binary is never modified. */
     public JSONObject config(int port, TunnelOptions options) throws Exception {
         JSONObject v = value;
-        JSONObject user = new JSONObject().put("id",v.getString("id")).put("security",v.optString("scy","auto"));
+        String security = v.optString("scy", "auto");
+        if (!java.util.Arrays.asList("auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero").contains(security))
+            security = "auto";
+        JSONObject user = new JSONObject().put("id",v.getString("id")).put("security",security);
         JSONObject node = new JSONObject().put("address",v.getString("add")).put("port",v.getInt("port")).put("users",new JSONArray().put(user));
         String net=v.optString("net","tcp");
         JSONObject stream = new JSONObject().put("network",net);
@@ -160,6 +165,13 @@ public final class Profile {
         }
         if(!verifyName.isEmpty())options.put("verifyPeerCertByName",verifyName);
         String alpn=profile.optString("alpn","").trim();
+        if(profile.optString("net","tcp").equals("ws")&&!alpn.isEmpty()){
+            // WebSocket upgrades run over HTTP/1.1. Offering h2 makes the server
+            // pick HTTP/2 and the upgrade fails ("protocol h2 is not supported").
+            boolean http11=false;
+            for(String name:alpn.split(","))if(name.trim().equals("http/1.1"))http11=true;
+            alpn=http11?"http/1.1":"";
+        }
         if(!alpn.isEmpty()){JSONArray names=new JSONArray();for(String name:alpn.split(","))if(!name.trim().isEmpty())names.put(name.trim());options.put("alpn",names);}
         String fingerprint=profile.optString("fp","").trim();if(!fingerprint.isEmpty())options.put("fingerprint",fingerprint);
         if(profile.optBoolean("_sessionTls12",false))options.put("fingerprint","unsafe"); // Native Go TLS honors version bounds; browser presets override them.

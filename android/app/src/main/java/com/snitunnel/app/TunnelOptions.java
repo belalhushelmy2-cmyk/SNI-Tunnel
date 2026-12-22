@@ -8,7 +8,8 @@ import java.util.Set;
 /** Immutable snapshot of the settings that affect a single connection attempt. */
 final class TunnelOptions {
     final String mode, autoSelect, dnsType, dnsServer, dnsBootstrap, perAppMode, shareMethod;
-    final boolean tlsFragment, adBlock, blockQuic, gaming, doubleVpn, ipv6, bypassPrivate;
+    boolean tlsFragment; // session-only: an automatic TLS repair may enable it without saving it
+    final boolean adBlock, blockQuic, gaming, doubleVpn, ipv6, bypassPrivate;
     final boolean allowUpstream, shareVpnHotspot, proxyAuth, shareLan;
     final String exitProfileId, proxyUser, proxyPassword;
     final int proxyPort;

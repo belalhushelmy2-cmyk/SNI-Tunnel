@@ -1,3 +1,17 @@
+# Android 1.1.3 validation — 2026-12-22
+
+- Live end-to-end test with the pinned Xray 26.10.21 and a real VMess profile:
+  the profile's generated config first failed on the certificate name
+  (`valid for fr5.taskflowhub.org, not ea.com`) and on WebSocket ALPN `h2`.
+- With the app's fixes (WS ALPN limited to `http/1.1`, verification name set to
+  the dial host) the generated config returned the server's public IP through
+  both the SOCKS inbound and the HTTP mixed inbound, with zero core errors.
+- The app's own `Probe.verify` returned 830 ms and `Probe.verifyDns` passed
+  against that live tunnel.
+- 46 JVM tests per flavor pass, including `TlsRepairTest`, the ALPN/`scy`
+  config test, toggle, duplicate and Robolectric launch tests.
+- No physical device was available. versionCode 11.
+
 # Android 1.1.2 validation — 2026-12-22
 
 - Toggle regression test: a Robolectric test taps "Show in the bottom bar" and

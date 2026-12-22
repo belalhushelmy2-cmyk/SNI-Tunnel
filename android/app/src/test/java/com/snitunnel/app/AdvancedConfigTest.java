@@ -88,6 +88,18 @@ public class AdvancedConfigTest {
         assertEquals("tcp://1.1.1.1:853", dot.getJSONObject("dns").getJSONArray("servers").getString(0));
     }
 
+    @Test public void websocketAlpnIsHttp11OnlyAndUnknownScyBecomesAuto() throws Exception {
+        JSONObject data = server().put("alpn", "h2,http/1.1").put("scy", "tls");
+        JSONObject config = new Profile(data).config(1080); // must not throw for scy "tls"
+        JSONObject proxy = findOutbound(config, "proxy");
+        JSONArray alpn = proxy.getJSONObject("streamSettings").getJSONObject("tlsSettings").getJSONArray("alpn");
+        assertEquals(1, alpn.length());
+        assertEquals("http/1.1", alpn.getString(0));
+        assertEquals("auto", proxy.getJSONObject("settings").getJSONArray("vnext").getJSONObject(0)
+                .getJSONArray("users").getJSONObject(0).getString("security"));
+        assertEquals("tls", new Profile(data).value.getString("scy")); // the stored profile is unchanged
+    }
+
     @Test public void gamingDisablesMuxAndFastOpenIsSet() throws Exception {
         JSONObject data = server().put("mux", true);
         JSONObject config = new Profile(data).config(1080, options(AppSettings.DNS_DOH));

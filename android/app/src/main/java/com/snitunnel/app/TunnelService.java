@@ -131,9 +131,8 @@ public final class TunnelService extends VpnService {
         try{
             profile=settings.apply(new ProfileStore(this).current());serverName=profile.name();
             try(ServerSocket reserve=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"))){port=reserve.getLocalPort();}
-            startCore();
             update("Verifying server forwarding before enabling VPN…");foreground();
-            latency=Probe.verify(port,settings.timeout());Probe.verifyDns(port,settings.timeout());
+            startCoreWithRepair();
             if(stopping){finish("Disconnected");return;}
             if(!options.isProxyOnly()){
                 Builder builder=new Builder().setSession("SNI Tunnel").setMtu(options.gaming?1280:1500)
@@ -173,6 +172,39 @@ public final class TunnelService extends VpnService {
             Events.add("Startup: "+error.getClass().getSimpleName()+": "+error.getMessage());
             finish("Connection failed · "+Events.hint());
         }
+    }
+    /** Starts the core and verifies transport. A TLS failure is retried with the
+     * certificate name, then ClientHello fragmentation, then TLS 1.2.
+     * Repairs apply to this session only and are never saved into the profile. */
+    private void startCoreWithRepair()throws Exception{
+        startCore();
+        Exception failure=null;
+        boolean verifyDone=false,fragmentDone=options.tlsFragment,tls12Done=profile.value.optBoolean("_sessionTls12",false);
+        for(int attempt=0;attempt<4;attempt++){
+            try{
+                latency=Probe.verify(port,settings.timeout());
+                Probe.verifyDns(port,settings.timeout());
+                return;
+            }catch(Exception e){failure=e;}
+            if(stopping||!profile.value.optString("tls").equals("tls"))break;
+            TlsRepair.Step step=TlsRepair.next(failure,verifyDone,fragmentDone,tls12Done);
+            if(step==null)break;
+            String change;
+            switch(step){
+                case VERIFY_NAME:
+                    profile.value.put("verifyPeerCertByName",profile.value.optString("add"));
+                    verifyDone=true;change="certificate name "+profile.value.optString("add");break;
+                case FRAGMENT:
+                    options.tlsFragment=true;fragmentDone=true;change="TLS fragmentation";break;
+                default:
+                    profile.value.put("_sessionTls12",true);tls12Done=true;change="TLS 1.2";break;
+            }
+            Events.add("Automatic repair: the TLS probe failed, retrying with "+change);
+            update("Retrying with "+change+"…");foreground();
+            stopDatapath();
+            startCore();
+        }
+        if(failure!=null)throw failure;
     }
     private void startCore()throws Exception{
         config=new File(getFilesDir(),"active-xray.json");
