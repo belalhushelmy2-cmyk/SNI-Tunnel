@@ -185,7 +185,7 @@ def route_plan(server, uplink, gateway):
     if gateway:
         ipaddress.IPv4Address(gateway)
         endpoint += ['via', gateway]
-    endpoint += ['dev', uplink, 'metric', METRIC, 'proto', '99']
+    endpoint += ['dev', uplink, 'metric', '0', 'proto', '99', 'onlink']
     return [endpoint] + [
         ['-4', 'route', 'add', prefix, 'via', PEER, 'dev', DEVICE, 'metric', METRIC, 'proto', '99']
         for prefix in ('0.0.0.0/1', '128.0.0.0/1')
@@ -287,6 +287,18 @@ def process_token(pid):
         return None
 
 
+def system_resolv():
+    """DNS file owned by NetworkManager, used instead of our own leftover bytes."""
+    for candidate in (Path('/run/NetworkManager/resolv.conf'),):
+        try:
+            data = candidate.read_bytes()
+        except OSError:
+            continue
+        if b'nameserver' in data:
+            return data
+    return None
+
+
 def recover(state):
     # Never signal a reused PID or a different program.
     for child in state.get('children', []):
@@ -297,18 +309,31 @@ def recover(state):
         delete = list(route)
         delete[2] = 'del'
         command(['ip'] + delete, check=False)
+    # Belt and braces: remove any leftover full-tunnel routes even if the
+    # journal was lost.
+    for prefix in ('0.0.0.0/1', '128.0.0.0/1'):
+        command(['ip', '-4', 'route', 'del', prefix, 'dev', DEVICE], check=False)
+    for prefix in ('::/1', '8000::/1'):
+        command(['ip', '-6', 'route', 'del', 'unreachable', prefix], check=False)
     if state.get('resolved'):
         command(['resolvectl', 'revert', DEVICE], check=False)
     restored = True
     if state.get('resolv_backup') is not None:
         path = Path('/etc/resolv.conf')
         current = path.read_bytes()
+        backup = base64.b64decode(state['resolv_backup'])
         applied = base64.b64decode(state['resolv_applied']) if state.get('resolv_applied') else DNS_BYTES
-        if current == applied:
-            path.write_bytes(base64.b64decode(state['resolv_backup']))
-        elif current != base64.b64decode(state['resolv_backup']):
-            log('DNS changed outside this app; keeping that change. Original DNS retained in recovery journal.')
-            restored = False
+        if backup == applied:
+            # A previous crash had already replaced the file with our own DNS,
+            # so there is no genuine system resolver to put back. Writing those
+            # bytes back would disguise tunnel DNS as the original.
+            log('DNS backup was tunnel-managed; leaving system DNS to NetworkManager')
+        elif current == applied:
+            path.write_bytes(backup)
+        elif current != backup:
+            sidecar = STATE / 'original-resolv.conf'
+            sidecar.write_bytes(backup)
+            log('DNS changed outside this app; keeping that change. Original DNS saved to ' + str(sidecar))
     if state.get('device'):
         command(['ip', 'link', 'delete', DEVICE], check=False)
     return restored
@@ -484,13 +509,12 @@ def backend(options, recover_only=False):
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     journal = STATE / 'state.json'
     if journal.exists():
-        if not recover(json.loads(journal.read_text())):
-            if recover_only:
-                remove_guard()
-                log('Recovery complete; external DNS retained and original DNS kept in journal')
-                return
-            raise RuntimeError('Review /run/sni-tunnel/state.json before retrying; external DNS changes were preserved.')
-        journal.unlink()
+        recovered = recover(json.loads(journal.read_text()))
+        # The journal must never outlive its recovery attempt: keeping it
+        # blocks every future start with "Review state.json before retrying".
+        journal.unlink(missing_ok=True)
+        if not recovered and not recover_only:
+            raise RuntimeError('Recovery kept external DNS changes; retry the connection.')
     if recover_only:
         remove_guard()
         log('Recovery complete')
@@ -540,7 +564,13 @@ def backend(options, recover_only=False):
         address = PINNED_ADDRESS[key]
     except OSError as exc:
         raise RecoverableError(f'Server DNS unavailable: {exc}') from exc
-    route_result = command(['ip', '-j', '-4', 'route', 'get', address], check=False)
+    # Pre-flight: the server must be reachable through the physical interface.
+    # If this fails, the tunnel cannot exempt the server from its routes.
+    preflight = command(['ip', '-j', '-4', 'route', 'get', address], check=False)
+    if preflight.returncode or not json.loads(preflight.stdout):
+        raise RecoverableError('No physical route to the server: ' + preflight.stderr.strip())
+    route_result = preflight
+    log('CONFIGURING: server ' + address + ' resolved via ' + uplink + ' (gateway ' + str(gateway) + ', source ' + str(source) + ')')
     if route_result.returncode:
         raise RecoverableError('Physical network route unavailable: ' + route_result.stderr.strip())
     routes = json.loads(route_result.stdout)
@@ -622,11 +652,27 @@ def backend(options, recover_only=False):
             command(['resolvectl', 'domain', DEVICE, '~.'])
             command(['resolvectl', 'default-route', DEVICE, 'yes'])
         else:
-            state['resolv_backup'] = base64.b64encode(Path('/etc/resolv.conf').read_bytes()).decode()
+            current = Path('/etc/resolv.conf').read_bytes()
+            backup = current
+            if current == applied_dns or current.startswith(b'# SNI Tunnel temporary DNS'):
+                # A previous crash left our own resolver bytes here; those are
+                # not the system's DNS. Prefer NetworkManager's copy and never
+                # journal tunnel DNS as the "original".
+                backup = system_resolv()
+            if backup is not None:
+                state['resolv_backup'] = base64.b64encode(backup).decode()
             save()
             state['resolv_applied'] = base64.b64encode(applied_dns).decode()
             save()
             Path('/etc/resolv.conf').write_bytes(applied_dns)
+        # Verify the server route survived installation: it must still resolve
+        # to the physical uplink, not to sni0.
+        post_route = command(['ip', '-j', '-4', 'route', 'get', address], check=False)
+        if post_route.returncode:
+            raise RecoverableError('Server route lost after tunnel setup: ' + post_route.stderr.strip())
+        post_routes = json.loads(post_route.stdout)
+        if post_routes and post_routes[0].get('dev') == DEVICE:
+            raise RecoverableError('Server traffic was captured by the tunnel; aborting to avoid a routing loop')
         log('VERIFYING: Linux TUN + BadVPN SOCKS5 UDP + Xray 1.6.1; DNS ' + ', '.join(ACTIVE_DNS))
         exit_ip = None
         for attempt in range(3):

@@ -76,6 +76,10 @@ public class AdvancedConfigTest {
 
         JSONObject udp = new Profile(server()).config(1080, options(AppSettings.DNS_UDP));
         assertEquals("udp", findOutbound(udp, "dns-tcp").getJSONObject("settings").getString("rewriteNetwork"));
+        // Remote UDP DNS must be proxied, not sent outside the tunnel.
+        assertEquals("udp://1.1.1.1:53", udp.getJSONObject("dns").getJSONArray("servers").getString(0));
+        assertFalse(findOutbound(udp, "dns-tcp").getJSONObject("settings")
+                .toString().contains("\"direct\""));
 
         JSONObject doh = new Profile(server()).config(1080, options(AppSettings.DNS_DOH));
         assertFalse(findOutbound(doh, "dns-tcp").getJSONObject("settings").has("rules"));
@@ -86,6 +90,14 @@ public class AdvancedConfigTest {
 
         JSONObject dot = new Profile(server()).config(1080, options(AppSettings.DNS_DOT));
         assertEquals("tcp://1.1.1.1:853", dot.getJSONObject("dns").getJSONArray("servers").getString(0));
+    }
+
+    @Test public void adBlockSparesMediaAndLoginCdns() throws Exception {
+        java.util.Set<String> domains=new java.util.HashSet<>();
+        for(String domain:TunnelOptions.adDomains())domains.add(domain);
+        assertFalse("fbcdn.net serves photos/videos, not ads: "+domains.contains("fbcdn.net"),domains.contains("fbcdn.net"));
+        assertFalse("facebook.net hosts media/SDK, not only ads: "+domains.contains("facebook.net"),domains.contains("facebook.net"));
+        assertTrue(domains.contains("doubleclick.net"));
     }
 
     @Test public void websocketAlpnIsHttp11OnlyAndUnknownScyBecomesAuto() throws Exception {

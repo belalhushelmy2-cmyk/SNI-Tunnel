@@ -121,12 +121,15 @@ public final class Profile {
         // through Xray's own DNS client (hijack) when a remote DNS type is chosen.
         String dnsType=options.dnsType==null?"tcp":options.dnsType;
         boolean hijack="doh".equals(dnsType)||"doq".equals(dnsType)||"dot".equals(dnsType);
+        // UDP is a first-class remote DNS mode: it must traverse the tunnel like
+        // DoH/DoT/DoQ, not bypass it with a direct rule.
+        boolean proxiedUdp="udp".equals(dnsType);
         JSONObject dnsSettings=new JSONObject().put("rewriteNetwork","udp".equals(dnsType)?"udp":"tcp");
         JSONArray dnsRules=new JSONArray();
         // While IPv6 is off, answer AAAA with an empty result: handing out IPv6
         // addresses for a blackholed route makes apps hang on connection timeouts.
         if(!options.ipv6)dnsRules.put(new JSONObject().put("qType","28").put("action","return"));
-        if(!hijack)dnsRules.put(new JSONObject().put("action","direct"));
+        if(!hijack&&!proxiedUdp)dnsRules.put(new JSONObject().put("action","direct"));
         if(dnsRules.length()>0)dnsSettings.put("rules",dnsRules);
         JSONObject dns = new JSONObject().put("tag","dns-tcp").put("protocol","dns")
             .put("settings",dnsSettings)
@@ -150,13 +153,14 @@ public final class Profile {
         JSONObject config=new JSONObject().put("log",new JSONObject().put("loglevel","warning"))
             .put("inbounds",inbounds).put("outbounds",outbounds)
             .put("routing",new JSONObject().put("rules",rules));
-        if(hijack)config.put("dns",new JSONObject().put("servers",new JSONArray().put(dnsServerEntry(dnsType,options.dnsServer))));
+        if(hijack||proxiedUdp)config.put("dns",new JSONObject().put("servers",new JSONArray().put(dnsServerEntry(dnsType,options.dnsServer))));
         return config;
     }
     private static String dnsServerEntry(String type,String server){
         String host=server.trim().isEmpty()?"1.1.1.1":server.trim();
         if("doq".equals(type))return "quic+local://"+host;
         if("dot".equals(type))return "tcp://"+host+":853"; // core has no DoT client; TCP:853 fallback
+        if("udp".equals(type))return "udp://"+host+":53";
         switch(host){
             case "1.1.1.1":return "https://cloudflare-dns.com/dns-query";
             case "8.8.8.8":return "https://dns.google/dns-query";

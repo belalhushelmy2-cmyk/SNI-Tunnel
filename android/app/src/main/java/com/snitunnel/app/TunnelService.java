@@ -179,18 +179,28 @@ public final class TunnelService extends VpnService {
         }
     }
     /** Starts the core and verifies transport. A TLS failure is retried with the
-     * certificate name, then ClientHello fragmentation, then TLS 1.2.
-     * Repairs apply to this session only and are never saved into the profile. */
+     * certificate name, then ClientHello fragmentation, then TLS 1.2. A selected
+     * DoT/DoQ/UDP transport that the tunnel cannot carry falls back to DoH and
+     * saves that choice, so recovery and the next connect use it. */
     private void startCoreWithRepair()throws Exception{
         startCore();
         Exception failure=null;
         boolean verifyDone=false,fragmentDone=options.tlsFragment,tls12Done=profile.value.optBoolean("_sessionTls12",false);
         for(int attempt=0;attempt<4;attempt++){
-            try{
-                latency=Probe.verify(port,settings.timeout());
-                Probe.verifyDns(port,settings.timeout());
-                return;
-            }catch(Exception e){failure=e;}
+            int result=verifyTransport();
+            if(result==VERIFY_OK)return;
+            failure=verifyError;
+            if(result==VERIFY_DNS_FAILED){
+                if(AppSettings.DNS_DOH.equals(options.dnsType))break;
+                String failed=options.dnsType;
+                options.useDns(AppSettings.DNS_DOH);
+                settings.dnsType(AppSettings.DNS_DOH);
+                Events.add("DNS verification failed with "+failed+"; switched to DoH");
+                update("Switching DNS to DoH…");foreground();
+                stopDatapath();
+                startCore();
+                continue;
+            }
             if(stopping||!profile.value.optString("tls").equals("tls"))break;
             TlsRepair.Step step=TlsRepair.next(failure,verifyDone,fragmentDone,tls12Done);
             if(step==null)break;
@@ -210,6 +220,48 @@ public final class TunnelService extends VpnService {
             startCore();
         }
         if(failure!=null)throw failure;
+    }
+
+    private static final int VERIFY_OK=0,VERIFY_TCP_FAILED=1,VERIFY_DNS_FAILED=2;
+    private Exception verifyError;
+
+    /** One TCP+DNS probe, keeping the two failure kinds separate so the caller
+     * can apply TLS repairs for TCP failures and fall back to DoH for DNS ones. */
+    private int verifyTransport(){
+        try{
+            latency=Probe.verify(port,settings.timeout());
+        }catch(Exception e){
+            verifyError=e;
+            return VERIFY_TCP_FAILED;
+        }
+        try{
+            Probe.verifyDns(port,settings.timeout());
+        }catch(Exception e){
+            verifyError=e;
+            return VERIFY_DNS_FAILED;
+        }
+        return VERIFY_OK;
+    }
+
+    /** Verify after a core restart, falling back from a non-DoH DNS transport to
+     * DoH when the tunnel cannot carry it. The working choice is saved. */
+    private boolean verifyWithDnsFallback()throws Exception{
+        for(int attempt=0;attempt<2;attempt++){
+            int result=verifyTransport();
+            if(result==VERIFY_OK)return true;
+            if(result==VERIFY_DNS_FAILED&&!AppSettings.DNS_DOH.equals(options.dnsType)){
+                String failed=options.dnsType;
+                options.useDns(AppSettings.DNS_DOH);
+                settings.dnsType(AppSettings.DNS_DOH);
+                Events.add("DNS verification failed with "+failed+"; switched to DoH");
+                update("Switching DNS to DoH…");foreground();
+                stopDatapath();
+                startCore();
+                continue;
+            }
+            throw verifyError;
+        }
+        throw verifyError;
     }
     private void startCore()throws Exception{
         config=new File(getFilesDir(),"active-xray.json");
@@ -302,7 +354,7 @@ public final class TunnelService extends VpnService {
                 if(manual){profile=settings.apply(new ProfileStore(this).current());loadOptions();}
                 for(int n=0;n<(1<<(attempt-1))*10&&!stopping;n++)Thread.sleep(100);
                 if(stopping)return;
-                startCore();latency=Probe.verify(port,settings.timeout());Probe.verifyDns(port,settings.timeout());
+                startCore();verifyWithDnsFallback();
                 if(!options.isProxyOnly())startForwarder();
                 serverName=profile.name();verified=true;failures=0;firstFailure=0;lastCheck=System.currentTimeMillis();
                 update(options.isProxyOnly()?"Proxy active · HTTP + SOCKS5":"VPN active · proxy + DNS verified");foreground();return;

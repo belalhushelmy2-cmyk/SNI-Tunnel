@@ -5,9 +5,12 @@ import org.json.JSONObject;
 
 import java.util.Set;
 
-/** Immutable snapshot of the settings that affect a single connection attempt. */
+/** Immutable snapshot of the settings that affect a single connection attempt.
+     * The active copy may switch its DNS transport automatically if the selected
+     * one does not work through the tunnel. */
 final class TunnelOptions {
-    final String mode, autoSelect, dnsType, dnsServer, dnsBootstrap, perAppMode, shareMethod;
+    final String mode, autoSelect, dnsServer, dnsBootstrap, perAppMode, shareMethod;
+    String dnsType; // active transport; may fall back from DoT/DoQ/UDP to DoH
     boolean tlsFragment; // session-only: an automatic TLS repair may enable it without saving it
     final boolean adBlock, blockQuic, gaming, doubleVpn, ipv6, bypassPrivate;
     final boolean allowUpstream, shareVpnHotspot, proxyAuth, shareLan;
@@ -74,6 +77,9 @@ final class TunnelOptions {
 
     boolean isProxyOnly() { return AppSettings.MODE_PROXY.equals(mode); }
 
+    /** Switch the active copy to another DNS transport (automatic fallback). */
+    void useDns(String type) { this.dnsType = type; }
+
     /** Xray inbound authentication object for the LAN/shared proxy (noauth when off). */
     JSONObject inboundAuth() throws Exception {
         JSONObject auth = new JSONObject().put("udp", true);
@@ -111,7 +117,7 @@ final class TunnelOptions {
         return new String[]{
                 "doubleclick.net", "googlesyndication.com", "googleadservices.com",
                 "adservice.google.com", "admob.com", "adnxs.com", "amazon-adsystem.com",
-                "facebook.net", "fbcdn.net", "scorecardresearch.com", "quantserve.com",
+                "scorecardresearch.com", "quantserve.com",
                 "taboola.com", "outbrain.com", "criteo.com", "pubmatic.com",
                 "rubiconproject.com", "openx.net", "adcolony.com", "adsafeprotected.com",
                 "moatads.com", "doubleverify.com", "adsrvr.org", "adtruth.com"
