@@ -1,3 +1,16 @@
+# 2.2.4 - connection lifecycle
+
+- Start every connect from a clean slate: a leftover core, helper, TUN device or
+  system proxy from a previous attempt is torn down first instead of silently
+  blocking Connect (which also made auto-reconnect a no-op).
+- A connect phase with no progress for 180 s is stopped with a definite error
+  instead of spinning on "connecting securely" forever.
+- Bounded teardown: 8 s helper stop grace, 20 s emergency recovery, and
+  connect/overall timeouts on the core download.
+- Teardown reports each slow step so Disconnecting visibly progresses.
+- Android phone/TV APKs are the current signed 1.1.7 builds.
+No Xray core or user-facing feature change.
+
 # 2.2.3 — bounded TUN connection tracking
 
 - Cap the tracked open-connection set at 4096 entries with FIFO eviction. A

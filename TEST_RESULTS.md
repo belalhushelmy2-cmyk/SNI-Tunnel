@@ -1,3 +1,11 @@
+# 2.2.4 - connection lifecycle - 2026-12-22
+
+- Full desktop suite executed on the user PC: 151 library tests plus the
+  integration suites, 0 failures (Linux).
+- cargo check --all-targets passes.
+- The GUI debug build launches and stays running on the user desktop session.
+- Device/GUI rapid toggling is not automated in this environment.
+
 # 2.2.3 — bounded TUN connection tracking — 2026-12-22
 
 - `cargo check --all-targets` passes on Linux.

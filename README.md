@@ -1,3 +1,9 @@
+## 2.2.4 - connection lifecycle
+
+Connect now always starts from a clean slate, stalled attempts are stopped
+instead of spinning forever, and disconnect steps are bounded and reported.
+See [release notes](RELEASE_NOTES.md).
+
 ## 2.2.3 — bounded TUN connection tracking
 
 The tracked-connection set behind the TUN connection count is capped at 4096
