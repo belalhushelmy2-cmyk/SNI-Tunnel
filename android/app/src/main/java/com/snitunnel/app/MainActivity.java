@@ -42,12 +42,13 @@ public final class MainActivity extends Activity {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Deque<String> backStack=new ArrayDeque<>();
     private final Map<String,Long> latencies=new HashMap<>();
+    private final Set<String> pinging=new HashSet<>();
     private final List<LinearLayout> settingsCards=new ArrayList<>();
     private ProfileStore store;private AppSettings settings;private UsageStore usage;
     private List<Profile> profiles=new ArrayList<>();
     private LinearLayout root,content,topBar,sidebar,bottomBar,serverList;
     private ScrollView scroll;
-    private TextView title,subtitle,statusText,connectAction,serverTitle,downValue,upValue,sessionValue,latencyValue,feedback,usageTotal;
+    private TextView title,subtitle,statusText,connectAction,serverTitle,downValue,upValue,sessionValue,latencyValue,feedback,usageTotal,heroState,serverPing,lastEventText;
     private EditText search,importBox,dnsServerBox,bootstrapBox,hostBox,portBox,userBox,passBox;
     private boolean tv,readable=true,sortLatency,favoritesOnly;
     private ConnectivityManager.NetworkCallback hotspotCallback;
@@ -164,7 +165,8 @@ public final class MainActivity extends Activity {
     private void render(){
         theme=Theme.current(this,settings);
         statusText=null;connectAction=null;serverTitle=null;downValue=null;upValue=null;sessionValue=null;
-        latencyValue=null;feedback=null;usageTotal=null;dnsServerBox=null;bootstrapBox=null;hostBox=null;
+        latencyValue=null;feedback=null;usageTotal=null;heroState=null;serverPing=null;lastEventText=null;
+        dnsServerBox=null;bootstrapBox=null;hostBox=null;
         portBox=null;userBox=null;passBox=null;serverList=null;search=null;importBox=null;settingsCards.clear();
         content.removeAllViews();topBar.removeAllViews();if(sidebar!=null)sidebar.removeAllViews();
         root.setBackgroundColor(theme.bg);content.setBackgroundColor(theme.bg);
@@ -291,6 +293,7 @@ public final class MainActivity extends Activity {
         shield.setLayoutParams(new LinearLayout.LayoutParams(dp(28),dp(28)));
         LinearLayout head=row(hero);head.addView(shield);
         label(head,"SNI TUNNEL",12,theme.accent,true);
+        heroState=label(hero,"● Disconnected",13,theme.muted,true);
         statusText=label(hero,TunnelService.status,14,theme.muted,false);
         statusText.setMaxLines(3);statusText.setEllipsize(TextUtils.TruncateAt.END);
         connectAction=button(hero,"Connect",v->{if(TunnelService.active)stop();else prepare(false);},true);
@@ -300,15 +303,16 @@ public final class MainActivity extends Activity {
         LinearLayout active=card();label(active,"ACTIVE SERVER",10,theme.muted,true);
         serverTitle=label(active,selectedName(),17,theme.text,true);
         serverTitle.setSingleLine(true);serverTitle.setEllipsize(TextUtils.TruncateAt.END);
+        serverPing=label(active,"",12,theme.muted,false);
         LinearLayout actions=row(active);
         button(actions,"Switch server",v->tab(1),false);button(actions,"SNI profiles",v->go(S_SNI),false);
 
         LinearLayout metrics=row(content);
-        TextView[] down=metric(metrics,"DOWNLOAD","0 B/s");downValue=down[0];
-        TextView[] up=metric(metrics,"UPLOAD","0 B/s");upValue=up[0];
+        TextView[] down=metric(metrics,"DOWNLOAD","0 B/s","Current rate");downValue=down[0];
+        TextView[] up=metric(metrics,"UPLOAD","0 B/s","Current rate");upValue=up[0];
         LinearLayout detail=row(content);
-        TextView[] session=metric(detail,"SESSION","00:00");sessionValue=session[0];
-        TextView[] latency=metric(detail,"HTTPS LATENCY","Not measured");latencyValue=latency[0];
+        TextView[] session=metric(detail,"SESSION","00:00","Since connection");sessionValue=session[0];
+        TextView[] latency=metric(detail,"HTTPS LATENCY","Not measured","Through proxy");latencyValue=latency[0];
 
         if(settings.usageInBottomBar()){
             long[] totals=usage.last30Days();
@@ -319,13 +323,15 @@ public final class MainActivity extends Activity {
         LinearLayout quick=card();label(quick,"CONNECTION ACTIONS",10,theme.muted,true);
         LinearLayout q=row(quick);button(q,"Verify now",v->verify(),false);button(q,"Reconnect",v->prepare(true),false);
         button(quick,"Connection details",v->go(S_DIAGNOSTICS),false);
+        LinearLayout recent=card();label(recent,"LAST EVENT",10,theme.muted,true);
+        lastEventText=label(recent,lastEvent(),12,theme.muted,false);
         if(settings.showSuggestions()){
             LinearLayout suggestion=card();label(suggestion,"MORE FROM THE DEVELOPER",10,theme.muted,true);
             label(suggestion,"SNI Tunnel for desktop and Android TV share the same private, self-hosted approach.",13,theme.muted,false);
         }
         label(content,"Whole-device VPN · app/core UID excluded. Proxy HTTPS and DNS are verified; see Diagnostics for coverage.",11,theme.muted,false);
     }
-    private TextView[] metric(LinearLayout parent,String title,String initial){
+    private TextView[] metric(LinearLayout parent,String title,String initial,String detail){
         LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);
         tile.setPadding(dp(12),dp(10),dp(12),dp(10));tile.setBackground(shape(theme.card,theme.border));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(tv?100:94),1);p.setMargins(dp(3),dp(4),dp(3),dp(4));
@@ -333,8 +339,13 @@ public final class MainActivity extends Activity {
         label(tile,title,10,theme.muted,true);
         TextView value=label(tile,initial,tv?22:20,theme.text,true);
         value.setSingleLine(true);value.setEllipsize(TextUtils.TruncateAt.END);
-        label(tile,"Measured at the forwarder",10,theme.muted,false);
+        label(tile,detail,10,theme.muted,false);
         return new TextView[]{value};
+    }
+    private static String lastEvent(){
+        String[] lines=Events.text().split("\n");
+        for(int n=lines.length-1;n>=0;n--)if(!lines[n].trim().isEmpty())return lines[n];
+        return "No events yet.";
     }
 
     private void configsScreen(){
@@ -355,6 +366,20 @@ public final class MainActivity extends Activity {
         button(filters,"SNI profiles",v->go(S_SNI),false);
         serverList=new LinearLayout(this);serverList.setOrientation(LinearLayout.VERTICAL);content.addView(serverList);
         serverRows();
+        int duplicates=duplicateCount();
+        if(duplicates>0)button(content,"Remove "+duplicates+" duplicate server(s)",v->removeDuplicates(),false);
+    }
+    private int duplicateCount(){return profiles.size()-ProfileDuplicates.unique(profiles).size();}
+    private void removeDuplicates(){
+        List<Profile> unique=ProfileDuplicates.unique(profiles);
+        int removed=profiles.size()-unique.size();
+        try{
+            store.save(unique);
+            boolean selectedRemoved=true;
+            for(Profile p:unique)if(p.id().equals(store.selected()))selectedRemoved=false;
+            if(selectedRemoved)store.select(unique.isEmpty()?"":unique.get(0).id());
+            load();render();message("Removed "+removed+" duplicate server(s).");
+        }catch(Exception e){message("Could not save profiles. Saved data was retained.");}
     }
     private void serverRows(){
         if(serverList==null)return;serverList.removeAllViews();
@@ -364,21 +389,47 @@ public final class MainActivity extends Activity {
             if((p.name()+" "+p.value.optString("add")+" "+p.value.optString("sni")).toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))shown.add(p);
         }
         shown.sort((a,b)->{
-            if(sortLatency)return Long.compare(latencies.getOrDefault(a.id(),Long.MAX_VALUE),latencies.getOrDefault(b.id(),Long.MAX_VALUE));
+            if(sortLatency)return Long.compare(measured(a.id()),measured(b.id()));
             return a.name().compareToIgnoreCase(b.name());
         });
         for(Profile p:shown){
             LinearLayout item=card();boolean selected=p.id().equals(store.selected());
             item.setBackground(shape(selected?mix(theme.card,theme.accent,0.12f):theme.card,selected?accentBorder():theme.border));
+            if(selected)label(item,"SELECTED",10,theme.accent,true);
             label(item,(p.value.optBoolean("favorite",false)?"★  ":"")+p.name(),16,theme.text,true);
             label(item,p.value.optString("add")+":"+p.value.optInt("port")+"  ·  "+p.value.optString("net","tcp")+" / "+p.value.optString("tls","none"),12,theme.muted,false);
-            label(item,"SNI: "+p.value.optString("sni","default")+(latencies.containsKey(p.id())?"  ·  TCP "+latencies.get(p.id())+" ms":""),12,theme.muted,false);
+            TextView pingLine=label(item,"SNI: "+p.value.optString("sni","default")+"  ·  "+pingText(p),12,theme.muted,false);
+            autoPing(p,pingLine);
             LinearLayout a=row(item);button(a,"Use",v->{store.select(p.id());serverRows();message("Server selected. Connect or Reconnect from Connection.");},true);
             button(a,"Edit",v->edit(p),false);button(a,"Test",v->test(p),false);
             LinearLayout b=row(item);button(b,"Favorite",v->{try{p.value.put("favorite",!p.value.optBoolean("favorite",false));store.save(profiles);serverRows();}catch(Exception e){message("Could not save favorite.");}},false);
             button(b,"Duplicate",v->duplicate(p),false);button(b,"More",v->serverMore(p),false);
         }
         if(shown.isEmpty())label(serverList,profiles.isEmpty()?"No servers yet. Add or import one above.":"No matching servers.",15,theme.muted,false);
+    }
+    private long measured(String id){Long ms=latencies.get(id);return ms==null||ms<0?Long.MAX_VALUE:ms;}
+    private String pingText(Profile p){
+        Long ms=latencies.get(p.id());
+        if(ms==null)return pinging.contains(p.id())?"Ping: measuring…":"Ping: not tested";
+        return ms<0?"Ping: unreachable":"Ping: "+ms+" ms";
+    }
+    /** Quick TCP reachability probe with the result shown in the row; at most four at once. */
+    private void autoPing(Profile p,TextView line){
+        if(latencies.containsKey(p.id())||pinging.contains(p.id())||pinging.size()>=4)return;
+        pinging.add(p.id());
+        new Thread(()->{
+            long ms=-1;
+            try(Socket socket=new Socket()){
+                long began=System.nanoTime();
+                socket.connect(new InetSocketAddress(p.value.optString("add"),p.value.optInt("port")),Math.min(settings.timeout(),5)*1000);
+                ms=(System.nanoTime()-began)/1000000;
+            }catch(Exception ignored){}
+            final long result=ms;
+            handler.post(()->{
+                pinging.remove(p.id());latencies.put(p.id(),result);
+                line.setText("SNI: "+p.value.optString("sni","default")+"  ·  "+pingText(p));
+            });
+        },"ping").start();
     }
     private void serverMore(Profile p){
         String[] options={"Export link","Delete server","Cancel"};
@@ -938,12 +989,23 @@ public final class MainActivity extends Activity {
     private void verify(){if(!TunnelService.active){message("Connect first.");return;}TunnelService.verifyRequested=true;message("Traffic verification requested.");}
     private void load(){try{profiles=store.load();readable=true;}catch(Exception e){readable=false;Events.add("Encrypted profile load failed; existing data retained");}}
     private String selectedName(){try{return store.current().name();}catch(Exception e){return "No server selected";}}
+    private String selectedId(){try{return store.current().id();}catch(Exception e){return "";}}
     private void importText(String raw){
         if(!readable){message("Saved profiles could not be decrypted. Existing data was retained.");return;}
         try{
-            List<Profile> added=Profile.parse(raw),candidate=new ArrayList<>(profiles);candidate.addAll(added);
-            store.save(candidate);if(profiles.isEmpty())store.select(added.get(0).id());
-            load();query="";render();message("Added "+added.size()+" server(s); "+candidate.size()+" saved. Existing profiles kept.");
+            List<Profile> parsed=Profile.parse(raw),fresh=new ArrayList<>();
+            for(Profile p:parsed){
+                boolean duplicate=false;
+                for(Profile old:profiles)if(ProfileDuplicates.same(old,p)){duplicate=true;break;}
+                for(Profile old:fresh)if(ProfileDuplicates.same(old,p)){duplicate=true;break;}
+                if(!duplicate)fresh.add(p);
+            }
+            int skipped=parsed.size()-fresh.size();
+            if(fresh.isEmpty()){message("All "+parsed.size()+" server(s) already exist. Nothing added.");return;}
+            List<Profile> candidate=new ArrayList<>(profiles);candidate.addAll(fresh);
+            store.save(candidate);if(profiles.isEmpty())store.select(fresh.get(0).id());
+            load();query="";render();
+            message("Added "+fresh.size()+" server(s)"+(skipped>0?" ("+skipped+" duplicate(s) skipped)":"")+"; "+candidate.size()+" saved.");
         }catch(Exception e){message("Import failed: "+Events.clean(e.getMessage())+". Nothing was replaced.");}
     }
     private void clipboard(){
@@ -974,7 +1036,18 @@ public final class MainActivity extends Activity {
         try{
             if(statusText!=null){statusText.setText(TunnelService.status);statusText.setTextColor(TunnelService.verified?theme.positive:TunnelService.active?theme.warning:theme.muted);}
             if(connectAction!=null)connectAction.setText(TunnelService.active?(TunnelService.verified?"Disconnect":"Cancel"):"Connect");
+            if(heroState!=null){
+                heroState.setText(TunnelService.verified?"● Connected":TunnelService.active?"● Connecting…":"● Disconnected");
+                heroState.setTextColor(TunnelService.verified?theme.positive:TunnelService.active?theme.warning:theme.muted);
+            }
             if(serverTitle!=null)serverTitle.setText(TunnelService.active?TunnelService.serverName:selectedName());
+            if(serverPing!=null){
+                Long measured=latencies.get(selectedId());
+                serverPing.setText(TunnelService.active
+                        ?(TunnelService.latency<0?"HTTPS latency: not measured yet":"HTTPS latency: "+TunnelService.latency+" ms")
+                        :(measured==null?"TCP ping: not tested":measured<0?"TCP ping: unreachable":"TCP ping: "+measured+" ms"));
+            }
+            if(lastEventText!=null)lastEventText.setText(lastEvent());
             if(downValue!=null){
                 downValue.setText(bytes(TunnelService.downloadRate)+"/s");upValue.setText(bytes(TunnelService.uploadRate)+"/s");
                 long seconds=TunnelService.connectedAt==0?0:Math.max(0,(System.currentTimeMillis()-TunnelService.connectedAt)/1000);
@@ -1056,16 +1129,20 @@ public final class MainActivity extends Activity {
     private void toggleRow(LinearLayout parent,int icon,String title,String subtitle,boolean checked,View.OnClickListener action){
         LinearLayout v=new LinearLayout(parent.getContext());v.setOrientation(LinearLayout.HORIZONTAL);
         v.setGravity(Gravity.CENTER_VERTICAL);v.setPadding(dp(4),dp(8),dp(2),dp(8));v.setMinimumHeight(dp(60));
-        v.setBackground(rowDrawable());v.setId(View.generateViewId());v.setFocusable(true);v.setOnClickListener(action);
+        v.setBackground(rowDrawable());v.setId(View.generateViewId());v.setFocusable(true);
         v.addView(iconView(icon),new LinearLayout.LayoutParams(dp(30),dp(30)));
         LinearLayout text=new LinearLayout(this);text.setOrientation(LinearLayout.VERTICAL);text.setPadding(dp(10),0,dp(8),0);
         label(text,title,15,theme.text,true);
         if(!subtitle.isEmpty())label(text,subtitle,12,theme.muted,false);
         v.addView(text,new LinearLayout.LayoutParams(0,-2,1));
-        Switch toggle=new Switch(this);toggle.setChecked(checked);toggle.setClickable(false);
+        Switch toggle=new Switch(this);toggle.setChecked(checked);
         toggle.getThumbDrawable().setTintList(ColorStateList.valueOf(theme.accent));
         toggle.getTrackDrawable().setTintList(ColorStateList.valueOf(mix(theme.track,theme.accent,checked?0.55f:0f)));
         v.addView(toggle,new LinearLayout.LayoutParams(-2,-2));
+        // Run the real action, then rebuild so the toggle always shows its new state.
+        View.OnClickListener click=view->{action.onClick(view);render();};
+        v.setOnClickListener(click);
+        toggle.setClickable(true);toggle.setOnClickListener(click);
         parent.addView(v);
     }
     private void selectCard(LinearLayout parent,int icon,String title,String subtitle,boolean selected,View.OnClickListener action){

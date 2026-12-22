@@ -1,7 +1,10 @@
-# SNI Tunnel for Android and Android TV 1.1.1
+# SNI Tunnel for Android and Android TV 1.1.2
 
-1.1.1 fixes the 1.1.0 launch crash and adds a Robolectric launch test for both
-flavors. Phone 1.1.0 introduced a bottom-bar interface, searchable settings,
+1.1.2 makes toggles visibly switch and persist, stops duplicate server imports
+(with a cleanup action for earlier duplicates), shows automatic TCP ping per
+server, and displays a clear Connected / Connecting / Disconnected state with
+the last redacted event. 1.1.1 fixed the 1.1.0 launch crash and added a
+Robolectric launch test for both flavors. Phone 1.1.0 introduced a bottom-bar interface, searchable settings,
 device ID/QR, 30-day usage history, themes, per-app routing, DNS choices, TLS
 fragment, global SNI override, ad/QUIC blocking, gaming mode, double VPN,
 battery saver, proxy-only mode and hotspot proxy sharing. The Xray core binary

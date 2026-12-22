@@ -1,3 +1,15 @@
+# Android 1.1.2 validation — 2026-12-22
+
+- Toggle regression test: a Robolectric test taps "Show in the bottom bar" and
+  asserts the switch reflects the saved value afterwards.
+- Duplicate detection is unit tested (`ProfileDuplicatesTest`): identical
+  servers are detected regardless of name/local id; different addresses are
+  kept; first-occurrence order is preserved.
+- Automatic TCP ping is capped at four concurrent probes and updates only its
+  own row.
+- 43 JVM tests per flavor pass; lint and signed release assembly pass.
+- versionCode 10. Xray core unchanged.
+
 # Android 1.1.1 validation — 2026-12-22
 
 - Fixes the 1.1.0 launch crash (the bottom bar was built before the theme).

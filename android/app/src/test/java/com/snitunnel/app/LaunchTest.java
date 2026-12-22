@@ -1,5 +1,6 @@
 package com.snitunnel.app;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -37,6 +38,45 @@ public class LaunchTest {
             clickable.performClick();
             assertTrue(containsText(activity.getWindow().getDecorView(), "THIS DEVICE ID"));
         }
+    }
+
+    @Test public void toggleRowUpdatesTheSwitch() {
+        try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class)) {
+            MainActivity activity = controller.setup().get();
+            clickTab(activity, "Settings");
+            android.widget.Switch before = switchNear(activity.getWindow().getDecorView(), "Show in the bottom bar");
+            assertNotNull("toggle exists", before);
+            assertTrue(before.isChecked());
+            clickRow(activity, "Show in the bottom bar");
+            android.widget.Switch after = switchNear(activity.getWindow().getDecorView(), "Show in the bottom bar");
+            assertNotNull(after);
+            assertFalse("the switch must show the saved state", after.isChecked());
+        }
+    }
+
+    private static void clickTab(MainActivity activity, String text) { clickRow(activity, text); }
+    private static void clickRow(MainActivity activity, String text) {
+        View view = findText(activity.getWindow().getDecorView(), text);
+        assertNotNull(text + " exists", view);
+        while (view != null && !view.isClickable()) view = (View) view.getParent();
+        assertNotNull(text + " is clickable", view);
+        view.performClick();
+    }
+    private static android.widget.Switch switchNear(View root, String text) {
+        View view = findText(root, text);
+        while (view != null && !view.isClickable()) view = (View) view.getParent();
+        return view == null ? null : firstSwitch(view);
+    }
+    private static android.widget.Switch firstSwitch(View view) {
+        if (view instanceof android.widget.Switch) return (android.widget.Switch) view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int n = 0; n < group.getChildCount(); n++) {
+                android.widget.Switch found = firstSwitch(group.getChildAt(n));
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static boolean containsText(View view, String text) {
