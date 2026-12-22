@@ -1,3 +1,12 @@
+# Android 1.1.1 validation — 2026-12-22
+
+- Fixes the 1.1.0 launch crash (the bottom bar was built before the theme).
+- New `LaunchTest` runs `MainActivity` under Robolectric for both flavors,
+  opens the Settings tab and asserts the device-ID card renders. A launch
+  regression now fails the unit suite.
+- 40 JVM tests per flavor pass; lint and signed release assembly pass.
+- versionCode 9, versionName 1.1.1; same retained release key.
+
 # Android 1.1.0 validation — 2026-12-22
 
 - 37 JVM tests per flavor pass (`testPhoneDebugUnitTest`, `testTvDebugUnitTest`);

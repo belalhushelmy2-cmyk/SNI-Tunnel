@@ -7,8 +7,8 @@ android {
         applicationId 'com.snitunnel.android'
         minSdk 29
         targetSdk 35
-        versionCode 8
-        versionName '1.1.0'
+        versionCode 9
+        versionName '1.1.1'
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
         testInstrumentationRunner 'android.test.InstrumentationTestRunner'
     }
@@ -30,11 +30,12 @@ android {
     buildTypes { release { signingConfig signingConfigs.release; minifyEnabled false } }
     packaging { jniLibs { useLegacyPackaging true; keepDebugSymbols += ['**/libxray.so'] } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
-    testOptions { unitTests.returnDefaultValues = true }
+    testOptions { unitTests.returnDefaultValues = true; unitTests.includeAndroidResources = true }
 }
 dependencies {
     implementation files('libs/hev-socks5-tunnel.aar')
     implementation 'com.google.zxing:core:3.4.1'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
 }

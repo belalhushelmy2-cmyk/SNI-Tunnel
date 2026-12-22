@@ -60,6 +60,7 @@ public final class MainActivity extends Activity {
         super.onCreate(saved);
         store=new ProfileStore(this);settings=new AppSettings(this);usage=new UsageStore(this);
         tv=BuildConfig.FLAVOR.equals("tv")||getSystemService(UiModeManager.class).getCurrentModeType()==Configuration.UI_MODE_TYPE_TELEVISION;
+        theme=Theme.current(this,settings);
         screen=saved==null?S_CONNECTION:saved.getString("screen",S_CONNECTION);
         load();
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);

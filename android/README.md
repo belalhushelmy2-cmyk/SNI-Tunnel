@@ -1,11 +1,13 @@
-# SNI Tunnel for Android and Android TV 1.1.0
+# SNI Tunnel for Android and Android TV 1.1.1
 
-Phone 1.1.0 adds a bottom-bar interface, searchable settings, device ID/QR,
-30-day usage history, themes, per-app routing, DNS choices, TLS fragment,
-global SNI override, ad/QUIC blocking, gaming mode, double VPN, battery saver,
-proxy-only mode and hotspot proxy sharing. The Xray core binary is untouched;
-all changes are generated configuration and Android/UI code. TV keeps the
-existing leanback flavor. See [release notes](release-notes-1.1.0.md).
+1.1.1 fixes the 1.1.0 launch crash and adds a Robolectric launch test for both
+flavors. Phone 1.1.0 introduced a bottom-bar interface, searchable settings,
+device ID/QR, 30-day usage history, themes, per-app routing, DNS choices, TLS
+fragment, global SNI override, ad/QUIC blocking, gaming mode, double VPN,
+battery saver, proxy-only mode and hotspot proxy sharing. The Xray core binary
+is untouched; all changes are generated configuration and Android/UI code. TV
+keeps the existing leanback flavor. See
+[release notes](release-notes-1.1.1.md).
 
 Compatibility note: the pinned core has no DoT client (TCP:853 fallback) and
 DoQ is local-only; root/Shizuku hotspot methods are not offered on devices that
