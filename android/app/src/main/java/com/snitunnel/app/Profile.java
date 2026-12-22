@@ -122,7 +122,12 @@ public final class Profile {
         String dnsType=options.dnsType==null?"tcp":options.dnsType;
         boolean hijack="doh".equals(dnsType)||"doq".equals(dnsType)||"dot".equals(dnsType);
         JSONObject dnsSettings=new JSONObject().put("rewriteNetwork","udp".equals(dnsType)?"udp":"tcp");
-        if(!hijack)dnsSettings.put("rules",new JSONArray().put(new JSONObject().put("action","direct")));
+        JSONArray dnsRules=new JSONArray();
+        // While IPv6 is off, answer AAAA with an empty result: handing out IPv6
+        // addresses for a blackholed route makes apps hang on connection timeouts.
+        if(!options.ipv6)dnsRules.put(new JSONObject().put("qType","28").put("action","return"));
+        if(!hijack)dnsRules.put(new JSONObject().put("action","direct"));
+        if(dnsRules.length()>0)dnsSettings.put("rules",dnsRules);
         JSONObject dns = new JSONObject().put("tag","dns-tcp").put("protocol","dns")
             .put("settings",dnsSettings)
             .put("streamSettings",new JSONObject().put("sockopt",new JSONObject().put("dialerProxy","proxy")));

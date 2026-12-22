@@ -122,6 +122,13 @@ public class AdvancedConfigTest {
         }
         assertTrue("IPv6 must be blackholed when disabled, not leaked", ipv6Rule);
         assertEquals("blackhole", findOutbound(blocked, "block").getString("protocol"));
+        // AAAA answers must be suppressed too, or apps wait on the blackhole.
+        JSONArray dnsRules = findOutbound(blocked, "dns-tcp").getJSONObject("settings").getJSONArray("rules");
+        boolean aaaaSuppressed = false;
+        for (int n = 0; n < dnsRules.length(); n++)
+            if ("28".equals(dnsRules.getJSONObject(n).optString("qType"))
+                    && "return".equals(dnsRules.getJSONObject(n).optString("action"))) aaaaSuppressed = true;
+        assertTrue("AAAA must be answered empty while IPv6 is off", aaaaSuppressed);
         // Enabled (and the legacy path) tunnels IPv6 instead of blocking it.
         assertFalse(new Profile(server()).config(1080, options(AppSettings.DNS_DOH)).toString().contains("::/0"));
         assertFalse(new Profile(server()).config(1080).toString().contains("::/0"));

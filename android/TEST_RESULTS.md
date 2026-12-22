@@ -1,3 +1,11 @@
+# Android 1.1.7 validation — 2026-12-22
+
+- While IPv6 is off, the DNS outbound now answers AAAA with an empty result
+  (asserted in the config test) in addition to blackholing ::/0, so apps do not
+  wait on unreachable IPv6 connections. Legacy config output is unchanged.
+- 54 JVM tests per flavor pass; lint and signed release assembly pass.
+- versionCode 15. No Xray core change.
+
 # Android 1.1.6 validation — 2026-12-22
 
 - New config test: with IPv6 disabled the generated routing contains a ::/0

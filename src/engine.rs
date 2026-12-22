@@ -202,6 +202,9 @@ pub fn spawn(cfg: Arc<Mutex<AppConfig>>, logger: Logger) -> EngineHandle {
         health_failures: 0,
         health_task: None,
         tun_counter_baseline: None,
+        last_progress: std::cell::Cell::new(Instant::now()),
+        last_phase: std::cell::Cell::new(Phase::Disconnected),
+        watchdog_fired: false,
     };
 
     tokio::spawn(async move {
@@ -281,12 +284,18 @@ struct Core {
     health_task: Option<tokio::task::JoinHandle<anyhow::Result<Option<String>>>>,
     /// Absolute adapter counters when the current tunnel session started.
     tun_counter_baseline: Option<(u64, u64)>,
+    /// Last time a phase was emitted, and which one, for the stall watchdog.
+    last_progress: std::cell::Cell<Instant>,
+    last_phase: std::cell::Cell<Phase>,
+    watchdog_fired: bool,
 }
 
 impl Core {
     fn emit(&self, phase: Phase, detail: String, ip: Option<String>) {
         // The event goes to the log (it is shown in the simple mode), the
         // phase is kept in the detailed log.
+        self.last_progress.set(Instant::now());
+        self.last_phase.set(phase);
         self.logger.event(detail.clone());
         self.logger.info(format!("[{}] {detail}", phase.label()));
         let _ = self.events.send(EngineEvent::Status(Status {
@@ -830,6 +839,25 @@ impl Core {
     }
 
     async fn on_tick(&mut self) {
+        // Stall watchdog: a connect phase with no status change for three
+        // minutes is never left spinning forever (e.g. a hidden authorization
+        // prompt or a helper that never reports). Teardown is bounded and the
+        // user gets a clear error they can retry from.
+        let phase = self.last_phase.get();
+        let busy = matches!(
+            phase,
+            Phase::Preparing | Phase::Authenticating | Phase::Configuring | Phase::Verifying | Phase::Reconnecting
+        );
+        if !busy {
+            self.watchdog_fired = false;
+        } else if !self.watchdog_fired && self.last_progress.get().elapsed() > Duration::from_secs(180) {
+            self.watchdog_fired = true;
+            self.logger.warn("Connection made no progress for 180 s; stopping it");
+            self.emit(Phase::Disconnecting, "stalled connection; shutting down".into(), None);
+            self.teardown().await;
+            self.emit(Phase::Error, "Connection attempt stalled and was stopped. Retry, or check Activity for the last stage.".into(), None);
+            return;
+        }
         #[cfg(target_os = "linux")]
         if self.linux_tunnel.is_some() {
             let mut messages = Vec::new();
@@ -1088,6 +1116,7 @@ impl Core {
         }
         #[cfg(target_os = "linux")]
         if let Some(tunnel) = self.linux_tunnel.take() {
+            self.emit(Phase::Disconnecting, "stopping the network helper".into(), None);
             if let Err(error) = tunnel.stop().await {
                 self.logger.warn(format!("{error:#}"));
                 self.linux_recovery_needed = true;
@@ -1098,6 +1127,7 @@ impl Core {
         }
         #[cfg(target_os = "linux")]
         if !kill_switch && self.linux_recovery_needed {
+            self.emit(Phase::Disconnecting, "releasing network protection".into(), None);
             match crate::linux_tunnel::LinuxTunnel::recover().await {
                 Ok(()) => {
                     self.linux_recovery_needed = false;
@@ -1126,6 +1156,7 @@ impl Core {
         self.health_failures = 0;
         self.full_tunnel = false;
         if let Some(snap) = self.proxy_snap.take() {
+            self.emit(Phase::Disconnecting, "restoring system proxy".into(), None);
             match sysproxy::restore(&snap) {
                 Ok(()) => self.logger.info("System proxy settings restored"),
                 Err(e) => self
@@ -1134,6 +1165,7 @@ impl Core {
             }
         }
         if let Some(live) = self.live.take() {
+            self.emit(Phase::Disconnecting, "stopping the tunnel core".into(), None);
             match live {
                 Live::Proxy(s) => s.stop(&self.logger).await,
                 Live::Tun(mut t) => {
