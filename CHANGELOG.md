@@ -1,3 +1,13 @@
+# 2.2.3 — bounded TUN connection tracking
+
+- Cap the tracked open-connection set at 4096 entries with FIFO eviction. A
+  long TUN session that missed "connection ends" log lines previously grew the
+  set without bound. The displayed connection count is otherwise unchanged.
+- No Xray core, routing, DNS, proxy or UI behavior changes. A unit test covers
+  the cap and existing connection-count tests still pass.
+- Android APKs in this release are the current signed 1.1.1 phone and TV
+  builds from the separate Android release.
+
 # 2.2.2 — Linux TUN certificate pins
 
 - Build the Linux TUN document with the modern outbound builder when a profile

@@ -1,3 +1,12 @@
+# 2.2.3 — bounded TUN connection tracking — 2026-12-22
+
+- `cargo check --all-targets` passes on Linux.
+- `cargo test --lib stats::` passes (5 tests), including the new
+  `tracked_connections_are_bounded`; the change only caps the TUN
+  open-connection set and does not alter counting below the cap.
+- The full cross-platform suite, lint and package smoke tests run in the
+  release workflow before publication. No Xray core change is included.
+
 # 2.2.2 — Linux TUN certificate pins — 2026-12-03
 
 - Reproduced the reported GUI failure: the selected profile's SNI (`ea.com`)

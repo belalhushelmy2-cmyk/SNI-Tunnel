@@ -1,3 +1,9 @@
+## 2.2.3 — bounded TUN connection tracking
+
+The tracked-connection set behind the TUN connection count is capped at 4096
+entries with FIFO eviction, so a long session can no longer grow memory without
+limit when core log lines are missed. See [release notes](RELEASE_NOTES.md).
+
 ## 2.2.2 — Linux TUN certificate pins
 
 Linux TUN mode no longer aborts with “NetMod 1.6.1 cannot preserve an explicit
