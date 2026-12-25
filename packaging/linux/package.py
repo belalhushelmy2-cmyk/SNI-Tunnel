@@ -4,6 +4,10 @@ import argparse, io, json, os, shutil, subprocess, tarfile, re
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
+def read_version():
+    import tomllib
+    return tomllib.loads((ROOT / 'Cargo.toml').read_text())['package']['version']
+
 def archive(path, files):
     with tarfile.open(path, 'w:gz', format=tarfile.PAX_FORMAT) as tar:
         for name, source, mode in files:
@@ -19,6 +23,7 @@ def main():
     parser.add_argument('--output', type=Path, default=ROOT / 'releases/v2/linux')
     parser.add_argument('--rpm', action='store_true')
     args = parser.parse_args()
+    version = read_version()
     out = args.output.resolve(); out.mkdir(parents=True, exist_ok=True)
     stage = ROOT / 'target/package-linux'; stage.mkdir(parents=True, exist_ok=True)
     files = [('sni-tunnel', args.binary.resolve(), 0o755), ('icon.png', ROOT / 'assets/icon-256.png', 0o644)]
@@ -30,7 +35,7 @@ def main():
               ('THIRD-PARTY-NOTICES.md', ROOT / 'THIRD-PARTY-NOTICES.md', 0o644)]
     for license in (ROOT / 'packaging/licenses').glob('*'):
         if license.is_file(): files.append(('licenses/' + license.name, license, 0o644))
-    archive(out / 'sni-tunnel-v2_2.2.9_amd64.tar.gz', [('sni-tunnel/' + n, p, m) for n,p,m in files])
+    archive(out / f'sni-tunnel-v2_{version}_amd64.tar.gz', [('sni-tunnel/' + n, p, m) for n,p,m in files])
     installed = [('usr/lib/sni-tunnel-v2/' + n, p, m) for n,p,m in files]
     installed += [('usr/bin/sni-tunnel-v2', b'#!/bin/sh\nexec /usr/lib/sni-tunnel-v2/start.sh "$@"\n', 0o755),
                   ('usr/share/applications/sni-tunnel-v2.desktop', ROOT / 'packaging/linux/sni-tunnel.desktop', 0o644),
@@ -40,7 +45,7 @@ def main():
     versions = re.findall(r'GLIBC_([0-9]+\.[0-9]+)', '\n'.join(subprocess.check_output(['readelf', '--version-info', str(binary)], text=True) for binary in [args.binary, ROOT / 'packaging/staging/linux/core/badvpn-tun2socks']))
     glibc_required = max(versions, key=lambda value: tuple(map(int,value.split('.'))))
     control = f"""Package: sni-tunnel-v2
-Version: 2.2.9
+Version: {version}
 Section: net
 Priority: optional
 Architecture: amd64
@@ -52,7 +57,7 @@ Description: VMess desktop tunnel with independent TLS SNI
  Existing user profiles are retained in their original directories.
 """.encode()
     archive(stage / 'control.tar.gz', [('control', control, 0o644)])
-    with (out / 'sni-tunnel-v2_2.2.9_amd64.deb').open('wb') as ar:
+    with (out / f'sni-tunnel-v2_{version}_amd64.deb').open('wb') as ar:
         ar.write(b'!<arch>\n')
         for name, data in [('debian-binary', b'2.0\n'), ('control.tar.gz', (stage/'control.tar.gz').read_bytes()), ('data.tar.gz',(stage/'data.tar.gz').read_bytes())]:
             header = f'{name + "/":<16}{0:<12}{0:<6}{0:<6}{"100644":<8}{len(data):<10}`\n'.encode('ascii')

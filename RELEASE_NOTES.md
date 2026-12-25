@@ -1,6 +1,6 @@
-# SNI Tunnel 2.2.9 (updated) - desktop QUIC stall fix and health-loop repair
+# SNI Tunnel 3.0.0 - desktop QUIC stall fix and health-loop repair
 
-Updated in place per release policy. Bundled AppImage, tar.gz and deb replaced;
+Version bump from 2.2.9. Bundled AppImage, tar.gz and deb released as v3;
 SHA256SUMS regenerated. `~/Applications/SNI-Tunnel-V2.AppImage` kept current.
 
 ## Desktop: block QUIC/UDP-443 and DoT/853 by default

@@ -3,12 +3,17 @@
 import argparse
 import hashlib
 import os
+import tomllib
 from pathlib import Path
 import shutil
 import subprocess
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
+
+def read_version():
+    return tomllib.loads((ROOT / 'Cargo.toml').read_text())['package']['version']
+
 TOOLS = {
     'appimagetool.AppImage': (
         'https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage',
@@ -27,7 +32,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--binary', type=Path, default=ROOT / 'target/x86_64-unknown-linux-gnu/release/sni-tunnel')
     parser.add_argument('--tool-dir', type=Path, default=ROOT / 'target/appimage-tools')
-    parser.add_argument('--output', type=Path, default=ROOT / 'releases/v2/linux/SNI-Tunnel-V2-2.2.9-x86_64.AppImage')
+    parser.add_argument('--output', type=Path, default=ROOT / f'releases/v2/linux/SNI-Tunnel-V2-{read_version()}-x86_64.AppImage')
     args = parser.parse_args()
     if not args.binary.is_file():
         parser.error('Build the portable Linux release first (packaging/linux/build-portable.sh)')

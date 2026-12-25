@@ -1,4 +1,4 @@
-# 2.2.9 (updated) — desktop QUIC stall fix and health-loop repair — 2026-12-25
+# 3.0.0 — desktop QUIC stall fix and health-loop repair — 2026-12-25
 
 - `cargo test --lib`: **154 passed, 0 failed** (152 before + 2 new routing-rule tests in src/xray.rs).
 - `python3 test_network.py`: **23 passed, 0 failed** (21 before + 2 new verify-loop tests).
@@ -23,8 +23,8 @@
   slow verify (>5s) set NETWORK_CHANGED via wall-clock jump, triggering an extra
   verify ~15s later. Fixed by resetting `last_wall = time.time()` after verify.
 - Regular ~303s helper verify cadence under investigation; not changed by this fix.
-- AppImage, tar.gz, deb rebuilt and published in place; SHA256SUMS regenerated.
-- `~/Applications/SNI-Tunnel-V2.AppImage` kept current.
+- AppImage, tar.gz, deb rebuilt and released as v3.0.0; SHA256SUMS regenerated.
+- `~/Applications/SNI-Tunnel-V2.AppImage` kept current (now v3.0.0).
 
 ---
 
