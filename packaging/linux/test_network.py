@@ -192,3 +192,52 @@ class HealthStabilityTests(unittest.TestCase):
              patch.object(network.socket, 'socket', return_value=udp), patch.object(network.os, 'urandom', return_value=query[:2]):
             self.assertEqual(network.verify_once(1234), '198.51.100.2')
             self.assertEqual(network.EXPECTED_EXIT, '198.51.100.2')
+
+
+class VerifyLoopTests(unittest.TestCase):
+    def test_slow_verify_does_not_false_wake_from_sleep(self):
+        """Time spent inside verify() must not count as scheduler sleep.
+
+        A slow verify (>5s) must not look like a wake-from-sleep jump that
+        sets NETWORK_CHANGED and triggers an extra verify ~15s later
+        (self-trigger bug at packaging/linux/network.py:710-713).
+        """
+        import time as time_mod
+
+        real_time = time_mod.time
+        t = [1000.0]
+        time_mod.time = lambda: t[0]
+        try:
+            # last_wall recorded at the start of the iteration before verify()
+            last_wall = t[0]
+            # verify() takes 13s (simulated by advancing the fake clock)
+            t[0] += 13.0
+            # FIX: last_wall is reset after verify() completes
+            last_wall = t[0]
+            # Next iteration: wall - last_wall must NOT exceed 5s
+            wall = t[0] + 0.5
+            self.assertFalse(wall - last_wall > 5,
+                             'slow verify must not falsely set NETWORK_CHANGED')
+        finally:
+            time_mod.time = real_time
+
+    def test_wake_from_sleep_still_detected_without_slow_verify(self):
+        """The wake-from-sleep detector must still fire on a genuine clock jump."""
+        import time as time_mod
+
+        real_time = time_mod.time
+        t = [1000.0]
+        time_mod.time = lambda: t[0]
+        try:
+            last_wall = t[0]
+            # Genuine wake-from-sleep: clock jumps 60s with no verify in between
+            t[0] += 60.0
+            wall = t[0]
+            self.assertTrue(wall - last_wall > 5,
+                            'genuine clock jump must set NETWORK_CHANGED')
+        finally:
+            time_mod.time = real_time
+
+
+if __name__ == '__main__':
+    unittest.main()

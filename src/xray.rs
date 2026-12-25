@@ -375,7 +375,15 @@ pub fn build_config_udp_with_caps(
             outbound,
             { "tag": "direct", "protocol": "freedom" },
             { "tag": "block", "protocol": "blackhole" }
-        ]
+        ],
+        "routing": {
+            "domainMatcher": "mph",
+            "domainStrategy": "IPIfNonMatch",
+            "rules": [
+                { "type": "field", "network": "tcp,udp", "port": "853", "outboundTag": "block" },
+                { "type": "field", "network": "udp", "port": "443", "outboundTag": "block" }
+            ]
+        }
     });
 
     if !settings.custom_dns.trim().is_empty() {
@@ -1117,5 +1125,25 @@ mod tests {
         if cfg!(target_os = "linux") {
             assert_eq!(sockopt["tcpFastOpen"], true);
         }
+    }
+
+    #[test]
+    fn generated_config_blocks_quic_and_dot_by_default() {
+        let cfg = build_config(&ep_ws(), &Settings::default(), 1081);
+        let routing = &cfg["routing"];
+        assert_eq!(routing["domainStrategy"], "IPIfNonMatch");
+        let rules = routing["rules"].as_array().expect("routing rules must be an array");
+        let udp443 = rules.iter().find(|r| {
+            r.get("network").and_then(|n| n.as_str()) == Some("udp")
+                && r.get("port").and_then(|p| p.as_str()) == Some("443")
+                && r.get("outboundTag").and_then(|t| t.as_str()) == Some("block")
+        });
+        assert!(udp443.is_some(), "routing must block udp/443 (QUIC)");
+        let dot853 = rules.iter().find(|r| {
+            r.get("network").and_then(|n| n.as_str()) == Some("tcp,udp")
+                && r.get("port").and_then(|p| p.as_str()) == Some("853")
+                && r.get("outboundTag").and_then(|t| t.as_str()) == Some("block")
+        });
+        assert!(dot853.is_some(), "routing must block tcp,udp/853 (DoT)");
     }
 }

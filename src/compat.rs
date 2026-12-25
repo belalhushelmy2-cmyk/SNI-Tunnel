@@ -73,7 +73,10 @@ pub fn config(ep: &Endpoint, port: u16, uplink: &str, level: &str) -> Result<Val
             "settings":{"auth":"noauth","udp":true},"sniffing":{"enabled":false,"destOverride":[]}}],
         "outbounds":[outbound,{"protocol":"freedom","tag":"direct"},
             {"protocol":"blackhole","tag":"block","settings":{"response":{"type":"http"}}}],
-        "routing":{"domainMatcher":"mph","domainStrategy":"IPIfNonMatch","rules":[]}});
+        "routing":{"domainMatcher":"mph","domainStrategy":"IPIfNonMatch","rules":[
+            {"type":"field","network":"tcp,udp","port":"853","outboundTag":"block"},
+            {"type":"field","network":"udp","port":"443","outboundTag":"block"}
+        ]}});
     if !ep.dns.trim().is_empty() {
         doc["dns"] = json!({"servers":ep.dns.split(',').map(str::trim).filter(|s|!s.is_empty()).collect::<Vec<_>>()});
     }
@@ -189,5 +192,25 @@ mod tests {
         let v = bridge_outbound(12345);
         assert_eq!(v["settings"]["servers"][0]["address"], "127.0.0.1");
         assert!(v["streamSettings"].is_null());
+    }
+
+    #[test]
+    fn compat_config_blocks_quic_and_dot_by_default() {
+        let ep = endpoint();
+        let v = config(&ep, 12345, "", "warning").unwrap();
+        let routing = &v["routing"];
+        let rules = routing["rules"].as_array().expect("routing rules must be an array");
+        let udp443 = rules.iter().find(|r| {
+            r.get("network").and_then(|n| n.as_str()) == Some("udp")
+                && r.get("port").and_then(|p| p.as_str()) == Some("443")
+                && r.get("outboundTag").and_then(|t| t.as_str()) == Some("block")
+        });
+        assert!(udp443.is_some(), "compat config must block udp/443 (QUIC)");
+        let dot853 = rules.iter().find(|r| {
+            r.get("network").and_then(|n| n.as_str()) == Some("tcp,udp")
+                && r.get("port").and_then(|p| p.as_str()) == Some("853")
+                && r.get("outboundTag").and_then(|t| t.as_str()) == Some("block")
+        });
+        assert!(dot853.is_some(), "compat config must block tcp,udp/853 (DoT)");
     }
 }

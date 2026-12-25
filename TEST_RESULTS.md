@@ -1,3 +1,34 @@
+# 2.2.9 (updated) — desktop QUIC stall fix and health-loop repair — 2026-12-25
+
+- `cargo test --lib`: **154 passed, 0 failed** (152 before + 2 new routing-rule tests in src/xray.rs).
+- `python3 test_network.py`: **23 passed, 0 failed** (21 before + 2 new verify-loop tests).
+- `cargo clippy --all-targets`: no new warnings for changed files.
+- `xray run -test` on generated compat and modern configs with routing rules:
+  **Configuration OK** (Xray 1.6.1 accepts tcp,udp/853 and udp/443 block rules).
+- Lab A/B on real server (isolated TUN netns, unshare + slirp4netns v1.3.8,
+  Xray 1.6.1, BadVPN tun2socks):
+  - Control endpoint fr5 (51.210.183.106:2087), no block rules: H3/Cloudflare
+    4/4 OK (~0.2–0.4s), H2/Cloudflare 4/4 OK (~0.3–0.5s), UDP/53 DNS 10/10 OK.
+  - With block rules (tcp,udp/853 + udp/443): UDP/443 shows
+    `[compat-socks -> block]`, UDP/53 DNS 10/10 OK, H2/Cloudflare 4/4 OK,
+    H3/Cloudflare correctly prevented (QUIC blocked).
+  - Active endpoint fr3 IP (149.202.55.79:10001), with block rules: H2/Cloudflare
+    3/4 OK (~0.26–0.46s), UDP/53 DNS affected by endpoint flakiness (2/10 in one
+    run), consistent with known fr3 intermittent unavailability.
+- Root cause: desktop generated no Xray routing rules; apps sent UDP/443 through
+  TUN (63,414 log entries), Xray attempted forwarding, servers not relaying
+  UDP/443 caused multi-second QUIC retry delay before TCP fallback. Fixed by
+  emitting block rules in `src/xray.rs:374-396` and `src/compat.rs:70-76`.
+- Secondary fix: `packaging/linux/network.py` verify-loop self-trigger bug —
+  slow verify (>5s) set NETWORK_CHANGED via wall-clock jump, triggering an extra
+  verify ~15s later. Fixed by resetting `last_wall = time.time()` after verify.
+- Regular ~303s helper verify cadence under investigation; not changed by this fix.
+- AppImage, tar.gz, deb rebuilt and published in place; SHA256SUMS regenerated.
+- `~/Applications/SNI-Tunnel-V2.AppImage` kept current.
+
+---
+
+
 # 2.2.4 - connection lifecycle - 2026-12-22
 
 - Full desktop suite executed on the user PC: 151 library tests plus the

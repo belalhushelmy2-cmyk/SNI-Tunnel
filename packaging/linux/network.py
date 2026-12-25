@@ -731,6 +731,11 @@ def backend(options, recover_only=False):
                     if should_recover:
                         raise RecoverableError(f'{reason}: {exc}') from exc
                 last_check = time.monotonic()
+                # Time spent inside verify() must not count as scheduler sleep.
+                # Reset the wall clock so a slow verify does not look like a
+                # wake-from-sleep jump and falsely set NETWORK_CHANGED, which
+                # would trigger an extra verify ~15s later (self-trigger bug).
+                last_wall = time.time()
     finally:
         for child in reversed(children):
             if child.poll() is None:
