@@ -1,4 +1,15 @@
-# 3.0.0 — desktop QUIC stall fix and health-loop repair — 2026-12-25
+# 3.0.0 — latency fixes, desktop QUIC stall fix and health-loop repair — 2026-12-28
+
+- Default MUX concurrency raised from 8 to 128 in Rust defaults, VMess import,
+  legacy migration and the saved-store migration (store format 2). Existing
+  version-1 stores with the old default of 8 are migrated once.
+- Linux helper keeps one DNS-over-TCP stream open through SOCKS while MUX is
+  enabled, preventing Xray 1.6.1 from closing the idle MUX worker after 16s.
+- `python3 -m unittest discover -s packaging/linux -p 'test_network.py'`:
+  **23 passed, 0 failed** after the keepalive change. Python compile, offline
+  installer tests, shell syntax and workflow YAML checks pass.
+- Rust and all platform builds/tests (Linux, Windows, macOS, FreeBSD, Arch,
+  Fedora) run in GitHub Actions before v3.0.0 publication; Android is excluded.
 
 - `cargo test --lib`: **154 passed, 0 failed** (152 before + 2 new routing-rule tests in src/xray.rs).
 - `python3 test_network.py`: **23 passed, 0 failed** (21 before + 2 new verify-loop tests).
