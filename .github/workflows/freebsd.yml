@@ -1,11 +1,9 @@
-name: FreeBSD native proxy preview
+name: FreeBSD native proxy build
 on:
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
-concurrency:
-  group: freebsd-package-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   freebsd:
     runs-on: ubuntu-24.04
@@ -30,7 +28,8 @@ jobs:
             cargo build --release --locked
             SNI_TUNNEL_DATA_DIR=/tmp/sni-tests cargo test --release --locked --lib
             python3 packaging/native/package.py --output releases/v2/freebsd
-            pkg install -y ./releases/v2/freebsd/sni-tunnel-v2-2.2.9.pkg
+            version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)
+            pkg install -y "./releases/v2/freebsd/sni-tunnel-v2-${version}.pkg"
             pkg check -s sni-tunnel-v2
             pkg check -d sni-tunnel-v2
             ldd /usr/local/lib/sni-tunnel-v2/sni-tunnel
@@ -41,5 +40,5 @@ jobs:
             python3 packaging/native/smoke.py --binary /usr/local/lib/sni-tunnel-v2/sni-tunnel --tls-fixture --output releases/v2/freebsd/validation-freebsd.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: freebsd-amd64
+          name: v2-freebsd-amd64
           path: releases/v2/freebsd/*
