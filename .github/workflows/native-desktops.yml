@@ -1,11 +1,9 @@
-name: macOS native previews
+name: macOS native builds
 on:
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
-concurrency:
-  group: native-desktops-${{ github.ref }}
-  cancel-in-progress: true
 env:
   CARGO_BUILD_JOBS: '3'
   RUST_MIN_STACK: '16777216'
@@ -34,8 +32,10 @@ jobs:
       - name: Build application bundle and disk image
         run: python3 packaging/native/package.py --output releases/v2/macos
       - name: Smoke test native application
-        run: python3 packaging/native/smoke.py --dmg releases/v2/macos/SNI-Tunnel-V2-2.2.9-macos-${{ matrix.arch }}.dmg --tls-fixture --output releases/v2/macos/validation-${{ matrix.arch }}.json
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)
+          python3 packaging/native/smoke.py --dmg "releases/v2/macos/SNI-Tunnel-V2-${version}-macos-${{ matrix.arch }}.dmg" --tls-fixture --output releases/v2/macos/validation-${{ matrix.arch }}.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: macos-${{ matrix.arch }}
+          name: v2-macos-${{ matrix.arch }}
           path: releases/v2/macos/*
