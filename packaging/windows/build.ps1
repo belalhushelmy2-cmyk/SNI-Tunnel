@@ -38,7 +38,8 @@ if (!(Test-Path packaging/staging/windows/driver/tap0901.sys)) {
     Copy-Item (Join-Path $compat 'TAP-driver/x64/*') packaging/staging/windows/driver
 }
 New-Item -ItemType Directory -Force releases/v2/windows | Out-Null
-makensis /V2 packaging/windows/SNI-Tunnel.nsi
+$version=(Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+makensis /V2 "/DVERSION=$version" packaging/windows/SNI-Tunnel.nsi
 if ($LASTEXITCODE -ne 0) { throw 'NSIS installer build failed' }
 Write-Host 'Installer: releases/v2/windows/SNI-Tunnel-V2-Setup-x64.exe'
 # Portable distribution carries exactly the same runtimes as the installer.
@@ -50,5 +51,4 @@ foreach ($folder in @('core','compat','driver')) {
     Copy-Item -Recurse -Force "packaging/staging/windows/$folder" $portable
 }
 Copy-Item -Recurse -Force packaging/licenses $portable
-$version=(Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
 Compress-Archive -Force -Path "$portable/*" -DestinationPath "releases/v2/windows/SNI-Tunnel-V2-$version-windows-x64-portable.zip"
