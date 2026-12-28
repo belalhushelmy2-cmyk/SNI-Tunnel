@@ -232,21 +232,9 @@ jobs:
           grep -qx retained /root/.local/share/sni-tunnel-v2/package-test-marker
           rpm -V sni-tunnel-v2
 
-  macos:
-    if: ${{ !inputs.windows_only }}
-    name: macOS arm64 and x86_64
-    needs: prepare
-    uses: ./.github/workflows/native-desktops.yml
-
-  freebsd:
-    if: ${{ !inputs.windows_only }}
-    name: FreeBSD amd64
-    needs: prepare
-    uses: ./.github/workflows/freebsd.yml
-
   publish:
     name: Publish requested latest release
-    needs: [linux, windows, arch, fedora, macos, freebsd]
+    needs: [linux, windows, arch, fedora]
     if: github.ref == 'refs/heads/main' && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-release]')) || (github.event_name == 'workflow_dispatch' && inputs.publish))
     runs-on: ubuntu-24.04
     permissions:
@@ -271,7 +259,6 @@ jobs:
           required = ['sni-tunnel-v2-3.0.0-1.x86_64.rpm', 'SNI-Tunnel-V2-Setup-x64.exe', 'SNI-Tunnel-V2-3.0.0-x86_64.AppImage', 'sni-tunnel-v2_3.0.0_amd64.deb', 'sni-tunnel-v2_3.0.0_amd64.tar.gz', 'SNI-Tunnel-V2-3.0.0-source.zip', 'TEST_RESULTS.md', 'MIGRATION.md', 'RELEASE_NOTES.md']
           required += ['sni-tunnel-v2-bin-3.0.0-1-x86_64.pkg.tar.zst', 'SNI-Tunnel-V2-3.0.0-windows-x64-portable.zip']
           required += [f'SNI-Tunnel-V2-3.0.0-{platform}-x86_64-offline.{ext}' for platform in ['arch','ubuntu-24.04'] for ext in ['bin','tar.gz']]
-          required += ['SNI-Tunnel-V2-3.0.0-macos-arm64.dmg', 'SNI-Tunnel-V2-3.0.0-macos-x86_64.dmg', 'sni-tunnel-v2-3.0.0.pkg']
           assert all((root/name).is_file() for name in required)
           assert all((root/name).stat().st_size > 1000000 for name in required[:5])
           (root/'SHA256SUMS').write_text(''.join(hashlib.sha256((root/name).read_bytes()).hexdigest()+'  '+name+'\n' for name in sorted(p.name for p in root.iterdir() if p.is_file() and p.name != 'SHA256SUMS')))
