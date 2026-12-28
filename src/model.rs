@@ -64,7 +64,7 @@ fn d_true() -> bool {
     true
 }
 fn d_mux_concurrency() -> i32 {
-    8
+    128
 }
 fn d_mux_xudp_concurrency() -> i32 {
     16
@@ -389,7 +389,7 @@ fn d_log_mode() -> String {
 
 /// The MUX concurrency a new profile gets.
 fn d_default_mux_concurrency() -> i32 {
-    8
+    128
 }
 
 impl Default for Settings {
@@ -541,7 +541,7 @@ impl Default for Endpoint {
             ws_headers: BTreeMap::new(),
             dns: String::new(),
             mux_enabled: false,
-            mux_concurrency: 8,
+            mux_concurrency: d_mux_concurrency(),
             mux_xudp_enabled: false,
             mux_xudp_concurrency: 16,
             mux_xudp_udp443: "reject".into(),

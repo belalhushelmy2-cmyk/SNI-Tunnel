@@ -10,7 +10,7 @@ use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-const FORMAT_VERSION: u32 = 1;
+pub(crate) const FORMAT_VERSION: u32 = 2;
 
 /// The protocol of a profile that does not specify one.
 fn default_protocol() -> String {
@@ -25,6 +25,11 @@ fn default_security() -> String {
 /// The transport of a profile that does not specify one.
 fn default_network() -> String {
     "tcp".to_string()
+}
+
+/// The MUX stream concurrency of a profile that does not specify one.
+fn default_mux_concurrency() -> i32 {
+    128
 }
 
 /// The number of UDP streams of a profile that does not specify one.
@@ -100,7 +105,7 @@ pub struct ServerFile {
     pub dns: String,
     #[serde(default)]
     pub mux_enabled: bool,
-    #[serde(default)]
+    #[serde(default = "default_mux_concurrency")]
     pub mux_concurrency: i32,
     #[serde(default)]
     pub mux_xudp_enabled: bool,
@@ -305,7 +310,7 @@ pub fn load_checked() -> Result<AppConfig> {
         }
         Err(error) => return Err(error).context("Read saved profiles"),
     };
-    let file: ConfigFile = serde_json::from_str(&text).context("Parse saved profiles")?;
+    let mut file: ConfigFile = serde_json::from_str(&text).context("Parse saved profiles")?;
     anyhow::ensure!(
         file.version <= FORMAT_VERSION,
         "Configuration is from a newer version"
@@ -315,6 +320,19 @@ pub fn load_checked() -> Result<AppConfig> {
             server.uuid_sealed.is_empty() || !unseal(&server.uuid_sealed).is_empty(),
             "Saved credentials cannot be decrypted; original data is preserved"
         );
+    }
+    // Version 1 stored the old default of 8 in every profile. Lift those to
+    // the new 128-stream default once; after this migration a save writes
+    // version 2, so a deliberate later choice of 8 is preserved.
+    if file.version < 2 {
+        for server in &mut file.servers {
+            if server.mux_concurrency == 8 {
+                server.mux_concurrency = 128;
+            }
+        }
+        if file.settings.default_mux_concurrency == 8 {
+            file.settings.default_mux_concurrency = 128;
+        }
     }
     Ok(AppConfig {
         servers: file.servers.into_iter().map(Into::into).collect(),
@@ -519,6 +537,7 @@ mod tests {
         assert_eq!(profile.sni, "ea.com");
         // MUX stays off for a profile that was stored before MUX existed.
         assert!(!profile.mux_enabled);
+        assert_eq!(profile.mux_concurrency, 128);
         assert!(!profile.mux_xudp_enabled);
         assert_eq!(profile.mux_xudp_concurrency, 16);
         assert_eq!(profile.mux_xudp_udp443, "reject");

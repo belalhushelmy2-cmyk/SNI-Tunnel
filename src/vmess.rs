@@ -112,7 +112,7 @@ fn profile_from_vmess_json(v: &Value) -> Result<ServerProfile> {
             .get("mux_enabled")
             .and_then(Value::as_bool)
             .unwrap_or(false),
-        mux_concurrency: get_str(v, "mux_concurrency").parse().unwrap_or(8),
+        mux_concurrency: get_str(v, "mux_concurrency").parse().unwrap_or(128),
         mux_xudp_enabled: v
             .get("mux_xudp_enabled")
             .and_then(Value::as_bool)
