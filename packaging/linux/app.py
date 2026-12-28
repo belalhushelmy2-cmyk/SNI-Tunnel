@@ -300,7 +300,7 @@ class App:
         self.label(page, 'DNS: 8.8.8.8, 8.8.4.4 through the tunnel').pack(anchor='w', pady=6)
         self.label(page, 'IPv6: blocked while connected').pack(anchor='w', pady=6)
         self.check(page, 'Override the selected server MUX setting', self.override_mux).pack(anchor='w')
-        self.check(page, 'Enable MUX (8 streams)', self.mux).pack(anchor='w', pady=8)
+        self.check(page, 'Enable MUX (128 streams)', self.mux).pack(anchor='w', pady=8)
         self.check(page, 'Allow insecure', self.insecure).pack(anchor='w')
         self.button(page, 'Save settings', self.save).pack(anchor='w', pady=16)
         self.label(page, 'Changes apply on the next connection.').pack(anchor='w')
@@ -423,7 +423,7 @@ class App:
             ('TRANSPORT', [('net', 'Transport'), ('host', 'WS / HTTP Host'), ('path', 'WS path / gRPC service'), ('type', 'Transport header'), ('mode', 'XHTTP mode')]),
             ('TLS', [('tls', 'TLS mode (tls or blank)'), ('sni', 'Custom TLS SNI'), ('alpn', 'ALPN (comma separated)'), ('fp', 'Fingerprint'), ('allowInsecure', 'Allow insecure')]),
             ('MULTIPLEXING', [('mux_enabled', 'Enable MUX'), ('mux_concurrency', 'MUX streams'), ('mux_xudp_enabled', 'Enable XUDP'), ('mux_xudp_concurrency', 'XUDP streams'), ('mux_xudp_udp443', 'UDP / 443 policy')])]
-        defaults = {'mux_enabled': self.mux.get(), 'ps': record['name'], 'port': '443', 'aid': '0', 'scy': 'auto', 'net': 'tcp', 'mux_concurrency': '8', 'mux_xudp_concurrency': '16', 'mux_xudp_udp443': 'reject'}
+        defaults = {'mux_enabled': self.mux.get(), 'ps': record['name'], 'port': '443', 'aid': '0', 'scy': 'auto', 'net': 'tcp', 'mux_concurrency': '128', 'mux_xudp_concurrency': '16', 'mux_xudp_udp443': 'reject'}
         booleans = {'allowInsecure', 'mux_enabled', 'mux_xudp_enabled'}
         choices = {'net': ['tcp', 'ws', 'grpc', 'h2', 'httpupgrade', 'xhttp', 'kcp', 'quic'], 'tls': ['', 'tls'], 'scy': ['auto', 'aes-128-gcm', 'chacha20-poly1305', 'none', 'zero'], 'mux_xudp_udp443': ['reject', 'allow', 'skip']}
         for title, fields in sections:
@@ -668,7 +668,7 @@ class App:
             f.write(value)
         options = ['--vmess', self.profile]
         if self.override_mux.get() or 'mux_enabled' not in connection_doc:
-            options += ['--mux' if self.mux.get() else '--no-mux', '--mux-concurrency', '8']
+            options += ['--mux' if self.mux.get() else '--no-mux', '--mux-concurrency', '128']
         for key, variable in self.fields.items():
             if variable.get().strip():
                 options += ['--' + key, variable.get().strip()]
