@@ -59,7 +59,7 @@ pub fn migrate(source: &Path) -> Result<Report> {
         let bytes = std::fs::read(backup.join("config.json"))?;
         let doc: Value = serde_json::from_slice(&bytes)?;
         anyhow::ensure!(
-            doc["version"].as_u64().unwrap_or(0) <= 1,
+            doc["version"].as_u64().unwrap_or(0) <= u64::from(store::FORMAT_VERSION),
             "Unsupported store version; backup retained"
         );
         private_write(&target.join("config.json"), &bytes)?;
@@ -158,7 +158,7 @@ pub fn convert_legacy(doc: &Value) -> Result<AppConfig> {
             || !explicit_mux
         {
             profile.mux_enabled = doc["mux"].as_bool().unwrap_or(true);
-            profile.mux_concurrency = 8;
+            profile.mux_concurrency = 128;
         }
         cfg.servers.push(profile);
     }
