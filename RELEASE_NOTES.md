@@ -1,7 +1,26 @@
-# SNI Tunnel 3.0.0 - desktop QUIC stall fix and health-loop repair
+# SNI Tunnel V2 3.0.0 - latency fixes and desktop reliability
 
-Version bump from 2.2.9. Bundled AppImage, tar.gz and deb released as v3;
-SHA256SUMS regenerated. `~/Applications/SNI-Tunnel-V2.AppImage` kept current.
+Version bump from 2.2.9. No Xray or BadVPN core binary is changed: all fixes
+are in the desktop source, generated configuration and Linux helper.
+
+Platforms in this release: Linux x86_64 (AppImage, deb, RPM, Arch package and
+Arch/Ubuntu offline installers), Windows x64 installer and portable ZIP, macOS
+arm64/x86_64 DMGs, and FreeBSD amd64 package. Android APKs are not included in
+this release.
+
+## Desktop: faster MUX reuse and keepalive
+
+- **Default MUX concurrency raised from 8 to 128 streams** in Rust profile
+  defaults, VMess import, legacy profile migration, the saved-store migration
+  and the Linux editor helpers. Existing version-1 stores that still contain
+  the old default of 8 are migrated to 128 once; a later deliberate choice of
+  8 is preserved.
+- **Keep the MUX worker warm in the Linux helper.** Xray 1.6.1 closes an idle
+  MUX worker after 16 seconds, forcing the next request through a fresh
+  WebSocket/TLS handshake. `packaging/linux/network.py` now holds a quiet
+  DNS-over-TCP stream through the SOCKS inbound while MUX is enabled, keeping
+  normal browsing on the already-established worker. The keepalive stops and
+  joins during normal teardown.
 
 ## Desktop: block QUIC/UDP-443 and DoT/853 by default
 
@@ -28,31 +47,43 @@ Cloudflare via fr5 control endpoint) while UDP/53 DNS is unaffected.
 
 ## Desktop: health verify-loop self-trigger bug
 
-**Root cause.** `packaging/linux/network.py:695-713`: `last_wall` was sampled
+**Root cause.** `packaging/linux/network.py`: `last_wall` was sampled
 before `verify()` but never reset after it returned. A slow verify (>5s) made
 `wall - last_wall > 5` set `NETWORK_CHANGED`, which then triggered an extra
 verify ~15s later. Confirmed in the real log: slow verify at 02:51:31 (13s)
 → extra verify at 02:51:59; same at 02:56:34 (11s) → 02:57:00; 03:11:42
 (16s) → 03:12:13.
 
-**Fix:** `packaging/linux/network.py:733-735` — after `last_check =
+**Fix:** `packaging/linux/network.py` — after `last_check =
 time.monotonic()` in the verify loop, also set `last_wall = time.time()` so
 time spent inside `verify()` does not look like a wake-from-sleep jump.
 
-**Tests:** `packaging/linux/test_network.py` — new `VerifyLoopTests`
+**Tests:** `packaging/linux/test_network.py` — `VerifyLoopTests`
 (`test_slow_verify_does_not_false_wake_from_sleep`,
 `test_wake_from_sleep_still_detected_without_slow_verify`).
 
+## Packaging and release workflow
+
+- Packaging scripts now read the version from `Cargo.toml` instead of
+  hardcoding 2.2.9 (Linux AppImage, RPM, offline installers, macOS/FreeBSD
+  native packages).
+- Windows version resources and NSIS uninstall metadata are generated from
+  the same version.
+- The release workflow builds Linux, Windows, Arch, Fedora, macOS and FreeBSD
+  from one source commit and publishes them together. Android is excluded from
+  this release.
+- The bundled Xray 1.6.1/BadVPN binaries remain byte-for-byte unchanged.
+
 ## Validation
 
-- `cargo test --lib`: 154 tests pass (152 before + 2 new routing-rule tests)
-- `python3 test_network.py`: 23 tests pass (21 before + 2 new verify-loop tests)
+- `cargo test --lib`: 154 tests (152 before + 2 routing-rule tests)
+- `python3 test_network.py`: 23 tests (21 before + 2 verify-loop tests)
 - `xray run -test` on generated configs with routing rules: Configuration OK
 - Lab A/B on real server (isolated TUN netns, Xray 1.6.1, BadVPN tun2socks):
   with block rules, UDP/443 shows `[compat-socks -> block]`, UDP/53 DNS and
   TCP/H2 continue to work; H3 (QUIC) is correctly prevented.
-- Regular ~303s helper verify cadence under investigation; not changed by this
-  fix.
+- GitHub Actions builds and smoke-tests all platforms listed above before
+  publishing the release.
 
 ---
 
