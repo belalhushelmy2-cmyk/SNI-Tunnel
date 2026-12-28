@@ -189,7 +189,7 @@ export component AppWindow inherits Window {
     in-out property <string> log-level: "warning";
     // The defaults for newly created server profiles.
     in-out property <bool> default-mux-enabled: false;
-    in-out property <string> default-mux-concurrency: "8";
+    in-out property <string> default-mux-concurrency: "128";
     in-out property <bool> default-mux-xudp-enabled: false;
 
     // ---- callbacks ----
@@ -815,7 +815,7 @@ export component ServerEditor inherits Window {
     in-out property <string> ed-quic-header: "";
     in-out property <string> ed-dns: "";
     in-out property <bool> ed-mux: false;
-    in-out property <string> ed-mux-concurrency: "8";
+    in-out property <string> ed-mux-concurrency: "128";
     in-out property <bool> ed-mux-xudp: false;
     in-out property <string> ed-mux-xudp-concurrency: "16";
     in-out property <string> ed-mux-udp443: "reject";
