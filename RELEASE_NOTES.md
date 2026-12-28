@@ -4,9 +4,8 @@ Version bump from 2.2.9. No Xray or BadVPN core binary is changed: all fixes
 are in the desktop source, generated configuration and Linux helper.
 
 Platforms in this release: Linux x86_64 (AppImage, deb, RPM, Arch package and
-Arch/Ubuntu offline installers), Windows x64 installer and portable ZIP, macOS
-arm64/x86_64 DMGs, and FreeBSD amd64 package. Android APKs are not included in
-this release.
+Arch/Ubuntu offline installers) and Windows x64 installer and portable ZIP.
+Android APKs, macOS DMGs and FreeBSD packages are not included in this release.
 
 ## Desktop: faster MUX reuse and keepalive
 
@@ -65,13 +64,13 @@ time spent inside `verify()` does not look like a wake-from-sleep jump.
 ## Packaging and release workflow
 
 - Packaging scripts now read the version from `Cargo.toml` instead of
-  hardcoding 2.2.9 (Linux AppImage, RPM, offline installers, macOS/FreeBSD
-  native packages).
+  hardcoding 2.2.9 (Linux AppImage, RPM, offline installers and native
+  packaging scripts).
 - Windows version resources and NSIS uninstall metadata are generated from
   the same version.
-- The release workflow builds Linux, Windows, Arch, Fedora, macOS and FreeBSD
-  from one source commit and publishes them together. Android is excluded from
-  this release.
+- The release workflow builds Linux, Windows, Arch and Fedora from one source
+  commit and publishes them together. Android, macOS and FreeBSD are excluded
+  from this release.
 - The bundled Xray 1.6.1/BadVPN binaries remain byte-for-byte unchanged.
 
 ## Validation

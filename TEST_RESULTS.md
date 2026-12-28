@@ -8,8 +8,8 @@
 - `python3 -m unittest discover -s packaging/linux -p 'test_network.py'`:
   **23 passed, 0 failed** after the keepalive change. Python compile, offline
   installer tests, shell syntax and workflow YAML checks pass.
-- Rust and all platform builds/tests (Linux, Windows, macOS, FreeBSD, Arch,
-  Fedora) run in GitHub Actions before v3.0.0 publication; Android is excluded.
+- Rust and platform builds/tests (Linux, Windows, Arch, Fedora) run in GitHub
+  Actions before v3.0.0 publication; Android, macOS and FreeBSD are excluded.
 
 - `cargo test --lib`: **154 passed, 0 failed** (152 before + 2 new routing-rule tests in src/xray.rs).
 - `python3 test_network.py`: **23 passed, 0 failed** (21 before + 2 new verify-loop tests).

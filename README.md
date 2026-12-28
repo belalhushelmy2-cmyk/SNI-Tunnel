@@ -83,8 +83,6 @@ The Linux client now uses the native Slint interface.
 | Portable Linux | `sni-tunnel-v2_3.0.0_amd64.tar.gz` | Extract and run `start.sh` |
 | Arch x86_64 | `sni-tunnel-v2-bin-3.0.0-1-x86_64.pkg.tar.zst` or `SNI-Tunnel-V2-3.0.0-arch-x86_64-offline.bin` | Install with pacman or run the offline installer |
 | Ubuntu 24.04 x86_64 | `SNI-Tunnel-V2-3.0.0-ubuntu-24.04-x86_64-offline.bin` | Run the offline installer as your desktop user |
-| macOS arm64 / x86_64 | `SNI-Tunnel-V2-3.0.0-macos-arm64.dmg` / `SNI-Tunnel-V2-3.0.0-macos-x86_64.dmg` | Open the DMG and launch SNI Tunnel |
-| FreeBSD amd64 | `sni-tunnel-v2-3.0.0.pkg` | Install with `pkg install` |
 
 Verify downloads against the release's `SHA256SUMS`. The installers include their
 Xray/helper runtime assets; Rust and Cargo are build tools, not user requirements.
@@ -186,13 +184,13 @@ and NSIS. `packaging/windows/build.ps1` builds the installer. The Actions workfl
 contains the pinned clean-runner setup; the inherited Windows notes in AGENTS.md
 explain the self-contained linker and compiler stack requirements.
 
-GitHub Actions builds and tests Linux, Windows, Arch, Fedora, macOS and FreeBSD
-packages from one source commit. Publishing is requested by a main commit
-containing `[publish-release]`, or by the workflow's explicit publish input.
-Assets upload to a draft first; the workflow marks the release Latest only after
-all platform builds and uploads succeed. Published version tags are preserved.
-Android APKs are not part of the v3.0.0 desktop release; Android is built and
-versioned separately.
+GitHub Actions builds and tests Linux, Windows, Arch and Fedora packages from
+one source commit. Publishing is requested by a main commit containing
+`[publish-release]`, or by the workflow's explicit publish input. Assets upload
+to a draft first; the workflow marks the release Latest only after all platform
+builds and uploads succeed. Published version tags are preserved. Android APKs,
+macOS DMGs and FreeBSD packages are not part of the v3.0.0 desktop release;
+those platforms are built and versioned separately.
 
 ## Performance controls and measurements
 
