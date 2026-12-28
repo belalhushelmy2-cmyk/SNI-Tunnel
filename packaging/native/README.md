@@ -42,7 +42,7 @@ python3 packaging/native/package.py --output releases/v2/macos
 Install the package and repository dependencies with:
 
 ```sh
-sudo pkg install ./sni-tunnel-v2-2.1.5.pkg
+sudo pkg install ./sni-tunnel-v2-3.0.0.pkg
 ```
 
 Launch SNI Tunnel V2 from the desktop menu or run `sni-tunnel-v2 gui`.
