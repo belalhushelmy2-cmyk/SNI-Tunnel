@@ -73,7 +73,7 @@ Description: VMess desktop tunnel with independent TLS SNI
             assets.append('{source=' + json.dumps(target.as_posix()) + ',dest=' + json.dumps('/' + name) + ',mode=' + json.dumps(oct(mode)[2:]) + '}')
         manifest = """[package]
 name="sni-tunnel-v2"
-version="2.2.9"
+version="{version}"
 edition="2021"
 description="VMess desktop tunnel with independent TLS SNI"
 license="LicenseRef-SNI-Tunnel"
@@ -109,10 +109,10 @@ dbus="*"
 wl-clipboard="*"
 xclip="*"
 """
-        manifest = manifest.replace('GLIBC_REQUIRED', glibc_required)
+        manifest = manifest.replace('{version}', version).replace('GLIBC_REQUIRED', glibc_required)
         (rpmstage/'Cargo.toml').write_text(manifest)
         (rpmstage/'src').mkdir(exist_ok=True)
         (rpmstage/'src/main.rs').write_text('fn main() {}')
-        subprocess.run(['cargo-generate-rpm', '--auto-req', 'disabled', '-a', 'x86_64', '--payload-compress', 'gzip', '-o', str(out/'sni-tunnel-v2-2.2.9-1.x86_64.rpm')], cwd=rpmstage, check=True)
+        subprocess.run(['cargo-generate-rpm', '--auto-req', 'disabled', '-a', 'x86_64', '--payload-compress', 'gzip', '-o', str(out/f'sni-tunnel-v2-{version}-1.x86_64.rpm')], cwd=rpmstage, check=True)
     print('Packages written to', out)
 if __name__ == '__main__': main()

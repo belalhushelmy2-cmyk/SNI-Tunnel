@@ -83,7 +83,7 @@ def main():
     (appdir/'payload.sha256').write_text(''.join(f'{sha(p)}  {p.relative_to(payload).as_posix()}\n' for p in files))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
-    env.update(ARCH='x86_64', VERSION='2.2.9', SOURCE_DATE_EPOCH='1792627200')
+    env.update(ARCH='x86_64', VERSION=read_version(), SOURCE_DATE_EPOCH='1792627200')
     subprocess.run([
         str(args.tool_dir.resolve()/'appimagetool.AppImage'), '--appimage-extract-and-run',
         '--runtime-file', str(args.tool_dir.resolve()/'runtime-x86_64'),

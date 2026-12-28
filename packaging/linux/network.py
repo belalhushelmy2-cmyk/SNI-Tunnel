@@ -179,6 +179,102 @@ def read_json(args):
     return json.loads(command(args).stdout)
 
 
+def _recv_exact(sock, count):
+    data = b''
+    while len(data) < count:
+        part = sock.recv(count - len(data))
+        if not part:
+            raise OSError('SOCKS keepalive connection closed')
+        data += part
+    return data
+
+
+def _socks5_connect(port, host, dport, timeout=5):
+    sock = socket.create_connection(('127.0.0.1', port), timeout=timeout)
+    try:
+        sock.settimeout(timeout)
+        sock.sendall(b'\x05\x01\x00')
+        if _recv_exact(sock, 2) != b'\x05\x00':
+            raise OSError('SOCKS keepalive authentication failed')
+        sock.sendall(b'\x05\x01\x00\x01' + ipaddress.IPv4Address(host).packed + struct.pack('!H', dport))
+        head = _recv_exact(sock, 4)
+        if head[0] != 5 or head[1] != 0:
+            raise OSError('SOCKS keepalive connect failed')
+        if head[3] == 1:
+            _recv_exact(sock, 6)
+        elif head[3] == 3:
+            length = _recv_exact(sock, 1)[0]
+            _recv_exact(sock, length + 2)
+        elif head[3] == 4:
+            _recv_exact(sock, 18)
+        else:
+            raise OSError('SOCKS keepalive address type invalid')
+        return sock
+    except Exception:
+        sock.close()
+        raise
+
+
+def mux_keepalive(port, stop):
+    """Hold one long-lived TCP stream through Xray's MUX.
+
+    Xray 1.6.1 closes an idle MUX worker after 16 seconds, forcing the next
+    request to perform a fresh WebSocket/TLS handshake to the server. Those
+    handshakes are the least reliable part of the path, so keeping a quiet
+    DNS-over-TCP stream open ensures normal browsing reuses the warm worker.
+    Retries use the configured resolvers first, then well-known resolvers.
+    """
+    targets = []
+    for value in list(ACTIVE_DNS) + ['1.1.1.1', '8.8.8.8']:
+        try:
+            ip = str(ipaddress.IPv4Address(value))
+        except (ValueError, TypeError):
+            continue
+        if ip not in targets:
+            targets.append(ip)
+    if not targets:
+        return
+    name = b'\x07example\x03com\x00'
+    while not stop.is_set():
+        sock = None
+        try:
+            for host in targets:
+                if stop.is_set():
+                    return
+                try:
+                    sock = _socks5_connect(port, host, 53, timeout=5)
+                    break
+                except (OSError, RuntimeError):
+                    sock = None
+            if sock is None:
+                if stop.wait(2.0):
+                    return
+                continue
+            sock.settimeout(5)
+            while not stop.is_set():
+                qid = secrets.randbelow(65536)
+                query = struct.pack('!HHHHHH', qid, 0x0100, 1, 0, 0, 0) + name + struct.pack('!HH', 1, 1)
+                sock.sendall(struct.pack('!H', len(query)) + query)
+                length = struct.unpack('!H', _recv_exact(sock, 2))[0]
+                if length < 12:
+                    raise OSError('SOCKS keepalive short DNS reply')
+                reply = _recv_exact(sock, length)
+                if struct.unpack('!H', reply[:2])[0] != qid:
+                    raise OSError('SOCKS keepalive mismatched DNS reply')
+                if stop.wait(8.0):
+                    return
+        except (OSError, RuntimeError, ValueError, struct.error):
+            pass
+        finally:
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+        if stop.wait(2.0):
+            return
+
+
 def route_plan(server, uplink, gateway):
     ipaddress.IPv4Address(server)
     endpoint = ['-4', 'route', 'add', server + '/32']
@@ -606,6 +702,8 @@ def backend(options, recover_only=False):
 
     signal.signal(signal.SIGTERM, lambda *_: STOP.set())
     signal.signal(signal.SIGINT, lambda *_: STOP.set())
+    keepalive_stop = None
+    keepalive_thread = None
     try:
         command([str(ROOT / 'core/xray'), 'run', '-test', '-c', str(config_path)])
         if '--kill-switch' in options:
@@ -628,6 +726,10 @@ def backend(options, recover_only=False):
                 time.sleep(.1)
         else:
             raise RuntimeError('Core did not open its local listener')
+        if (outbound.get('mux') or {}).get('enabled'):
+            keepalive_stop = threading.Event()
+            keepalive_thread = threading.Thread(target=mux_keepalive, args=(port, keepalive_stop), daemon=True)
+            keepalive_thread.start()
         log('CONFIGURING: Installing the TUN interface, owned routes and DNS')
         state['device'] = True
         save()
@@ -737,6 +839,8 @@ def backend(options, recover_only=False):
                 # would trigger an extra verify ~15s later (self-trigger bug).
                 last_wall = time.time()
     finally:
+        if keepalive_stop is not None:
+            keepalive_stop.set()
         for child in reversed(children):
             if child.poll() is None:
                 child.terminate()
@@ -745,6 +849,8 @@ def backend(options, recover_only=False):
                 except subprocess.TimeoutExpired:
                     child.kill()
                     child.wait()
+        if keepalive_thread is not None:
+            keepalive_thread.join(timeout=2)
         if recover(state):
             journal.unlink(missing_ok=True)
         config_path.unlink(missing_ok=True)
